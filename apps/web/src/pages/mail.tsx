@@ -324,6 +324,10 @@ type MailMenuItem =
       order: number
     }
 
+// Radix measures its content with a display: table wrapper. A long mail field can
+// make that wrapper wider than the viewport; only the mail lists need a vertical-only layout.
+const mailListScrollClassName = "min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block"
+
 const filterLabels: Record<MailFilter, string> = {
   all: "全部邮件",
   unread: "未读邮件",
@@ -2404,7 +2408,7 @@ export function MailPage() {
               <BulkActionMenu pending={bulkPending} onAction={runBulkAction} />
             )}
           </div>
-          <ScrollArea key={`mail-page-${messagePageIndex}`} className="min-h-0 flex-1">
+          <ScrollArea key={`mail-page-${messagePageIndex}`} className={mailListScrollClassName}>
             {(mailView === "external" ? externalMessages.isLoading : messages.isLoading) && (
               <MessageSkeleton />
             )}
@@ -4474,7 +4478,7 @@ function CompactMailView({
           )}
         </div>
       </div>
-      <ScrollArea key={`compact-mail-page-${pageIndex}`} className="min-h-0 flex-1">
+      <ScrollArea key={`compact-mail-page-${pageIndex}`} className={mailListScrollClassName}>
         {loading && <MessageSkeleton />}
         {messages.map((message) => (
           <CompactMessageRow
@@ -5095,7 +5099,7 @@ function CompactMessageRow({
               <Paperclip className="h-3 w-3 shrink-0 text-muted-foreground" />
             )}
           </div>
-          <div className="mt-1 line-clamp-2 text-xs text-muted-foreground sm:hidden">
+          <div className="mt-1 line-clamp-2 break-words text-xs text-muted-foreground sm:hidden">
             {message.snippet}
           </div>
         </div>
@@ -5682,7 +5686,9 @@ function MessageRow({
               <Paperclip className="h-3 w-3 shrink-0 text-muted-foreground" />
             )}
           </div>
-          <div className="line-clamp-2 text-xs text-muted-foreground">{message.snippet}</div>
+          <div className="line-clamp-2 break-words text-xs text-muted-foreground">
+            {message.snippet}
+          </div>
         </div>
       </div>
     </div>
@@ -5694,12 +5700,12 @@ function MailLabelBadge({ label }: { label: MailLabel }) {
 
   const colors = generateLabelColor(label.name)
   return (
-    <Badge variant="outline" className="shrink-0 gap-1.5 rounded-md font-normal">
+    <Badge variant="outline" className="min-w-0 gap-1.5 rounded-md font-normal" title={label.name}>
       <span
         className="h-2 w-2 shrink-0 rounded-full"
         style={{ backgroundColor: colors.backgroundColor }}
       />
-      {label.name}
+      <span className="truncate">{label.name}</span>
     </Badge>
   )
 }
