@@ -6,9 +6,26 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 
 const MAX_PREVIEW_BYTES = 25 * 1024 * 1024
 
+function isImageCandidate(mime: string, filename: string) {
+  if (/^image\/(png|x-png|jpe?g|pjpeg|gif|webp|bmp)$/.test(mime)) return true
+  // Both local mail and IMAP can report an unspecified type as octet-stream.
+  const generic = !mime || mime === "application/octet-stream" || mime === "binary/octet-stream"
+  return generic && /\.(png|jpe?g|gif|webp|bmp)$/i.test(filename.trimEnd())
+}
+
+async function detectImageMime(blob: Blob) {
+  const header = String.fromCharCode(...new Uint8Array(await blob.slice(0, 12).arrayBuffer()))
+  if (header.startsWith("\x89PNG\r\n\x1a\n")) return "image/png"
+  if (header.startsWith("\xff\xd8\xff")) return "image/jpeg"
+  if (header.startsWith("GIF87a") || header.startsWith("GIF89a")) return "image/gif"
+  if (header.startsWith("RIFF") && header.slice(8) === "WEBP") return "image/webp"
+  if (header.startsWith("BM")) return "image/bmp"
+  return ""
+}
+
 export function MailAttachment({
   filename,
-  contentType,
+  contentType = "",
   sizeBytes,
   sizeLabel,
   href,
@@ -28,8 +45,7 @@ export function MailAttachment({
   const [error, setError] = React.useState("")
   const mime = contentType.split(";")[0].trim().toLowerCase()
   const isPdf = mime === "application/pdf" || /\.pdf$/i.test(filename)
-  const imageMime = /^image\/(png|jpeg|gif|webp|bmp)$/.test(mime) ? mime : ""
-  const previewable = isPdf || !!imageMime
+  const previewable = isPdf || isImageCandidate(mime, filename)
   const tooLarge = sizeBytes > MAX_PREVIEW_BYTES
 
   React.useEffect(() => {
@@ -55,11 +71,11 @@ export function MailAttachment({
         if (isPdf && (await blob.slice(0, 5).text()) !== "%PDF-") {
           throw new Error("文件不是有效的 PDF，请下载后检查。")
         }
+        const previewMime = isPdf ? "application/pdf" : await detectImageMime(blob)
+        if (!previewMime) throw new Error("图片无法预览，请下载后查看。")
         if (controller.signal.aborted) return
         // Force an allow-listed MIME type; never render attachment HTML or SVG.
-        objectUrl = URL.createObjectURL(
-          new Blob([blob], { type: isPdf ? "application/pdf" : imageMime })
-        )
+        objectUrl = URL.createObjectURL(new Blob([blob], { type: previewMime }))
         setUrl(objectUrl)
       } catch (cause) {
         if (!controller.signal.aborted) {
@@ -67,6 +83,7 @@ export function MailAttachment({
             "附件加载失败，请检查访问权限或稍后重试。",
             "附件超过 25 MB，请下载后查看。",
             "文件不是有效的 PDF，请下载后检查。",
+            "图片无法预览，请下载后查看。",
           ]
           setError(
             cause instanceof Error && knownErrors.includes(cause.message)
@@ -80,7 +97,7 @@ export function MailAttachment({
       controller.abort()
       if (objectUrl) URL.revokeObjectURL(objectUrl)
     }
-  }, [open, allowed, previewable, tooLarge, href, isPdf, imageMime])
+  }, [open, allowed, previewable, tooLarge, href, isPdf])
 
   return (
     <>
