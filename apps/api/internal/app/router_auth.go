@@ -26,6 +26,9 @@ func (a *App) Router() http.Handler {
 	r.Use(a.corsMiddleware)
 
 	r.Post("/auth-policy", a.handleAuthPolicy)
+	// Browsers also probe the root /favicon.ico path directly; keep it in sync
+	// with /api/favicon.ico so an uploaded icon survives a page reload.
+	r.Get("/favicon.ico", a.handleGetFavicon)
 	r.Get("/livez", a.handleLiveness)
 	r.Get("/readyz", a.handleReadiness)
 	// Keep the historical endpoint as a readiness alias for existing deployments.

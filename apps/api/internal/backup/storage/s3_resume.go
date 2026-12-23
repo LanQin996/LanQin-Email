@@ -14,6 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	smithyhttp "github.com/aws/smithy-go/transport/http"
 )
 
 // Multipart APIs share the same pinned network policy, adding only the methods
@@ -143,8 +144,7 @@ func (s *s3Uploader) resume(ctx context.Context, a *artifact, store CheckpointSt
 	if err := saveTransfer(ctx, store, s.destination.ID, *state); err != nil {
 		return "", err
 	}
-	_, err = api.CompleteMultipartUpload(ctx, &s3.CompleteMultipartUploadInput{Bucket: aws.String(s.bucket), Key: aws.String(key), UploadId: aws.String(state.UploadID), IfNoneMatch: aws.String("*"), MultipartUpload: &types.CompletedMultipartUpload{Parts: completed}})
-	if err != nil {
+	if err := completeMultipart(ctx, api, s.bucket, key, state.UploadID, completed); err != nil {
 		return "", classify(err)
 	}
 	found, err := s.verifyMultipartObject(ctx, api, key, a)
@@ -155,6 +155,45 @@ func (s *s3Uploader) resume(ctx context.Context, a *artifact, store CheckpointSt
 		return "", &uploadError{code: "upload_completion_uncertain", retry: true}
 	}
 	return completeTransfer(ctx, store, s.destination.ID, state, key)
+}
+
+// completeMultipart completes a multipart upload while keeping the
+// "never overwrite an existing object" guarantee. The precondition is sent as
+// If-None-Match on the first attempt; some S3-compatible providers (for example
+// Backblaze B2) answer such a request with 501 NotImplemented. Only in that
+// specific case the request is retried without the header, so providers that
+// support the precondition keep the original protection.
+func completeMultipart(ctx context.Context, api *s3.Client, bucket, key, uploadID string, parts []types.CompletedPart) error {
+	input := &s3.CompleteMultipartUploadInput{
+		Bucket:   aws.String(bucket),
+		Key:      aws.String(key),
+		UploadId: aws.String(uploadID),
+		MultipartUpload: &types.CompletedMultipartUpload{
+			Parts: parts,
+		},
+	}
+	input.IfNoneMatch = aws.String("*")
+	if _, err := api.CompleteMultipartUpload(ctx, input); err != nil {
+		if !completeNotImplemented(err) {
+			return err
+		}
+		input.IfNoneMatch = nil
+		if _, retryErr := api.CompleteMultipartUpload(ctx, input); retryErr != nil {
+			return retryErr
+		}
+	}
+	return nil
+}
+
+// completeNotImplemented reports whether an error is an S3 501 response
+// (NotImplemented), which is how Backblaze B2 rejects If-None-Match on
+// CompleteMultipartUpload.
+func completeNotImplemented(err error) bool {
+	var response *smithyhttp.ResponseError
+	if !errors.As(err, &response) {
+		return false
+	}
+	return response.HTTPStatusCode() == http.StatusNotImplemented
 }
 
 func validTransferToken(value string, limit int) bool {
