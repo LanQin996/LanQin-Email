@@ -106,7 +106,10 @@ export function LayoutSettingsCard({
                 const saved = current.data?.[key]
                 const fallback = resolveLayout(saved, surface)
                 const catalog = packages.isSuccess ? packages.data : undefined
-                const packageId = catalog?.active[surface]
+                // The catalog uses "classic" for an inactive package, even when
+                // the saved default layout is not Classic.
+                const packageId =
+                  catalog?.active[surface] === CLASSIC_LAYOUT ? undefined : catalog?.active[surface]
                 const pack = catalog?.packages.find((item) => item.id === packageId)
                 const version = catalog?.activeVersions?.[surface]
                 const options = layoutCatalog.filter((item) => item.surfaces.includes(surface))
@@ -212,7 +215,7 @@ export function LayoutSettingsCard({
             {update.isPending && <p role="status">{uiText("保存中...")}</p>}
             {update.isSuccess && <p role="status">{uiText("主题设置已保存")}</p>}
             {packages.isSuccess &&
-              !packages.data.active.admin &&
+              packages.data.active.admin === CLASSIC_LAYOUT &&
               displayedAdminLayout !== resolveLayout(current.data.adminLayoutId, "admin") && (
                 <div className="space-y-2">
                   <p role="status">{uiText("后台模板已保存，新开的管理页面会使用它")}</p>
