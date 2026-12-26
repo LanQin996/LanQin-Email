@@ -23,6 +23,7 @@ export function MailHtmlFrame({
   minHeight?: number
 }) {
   const [language] = useLanguage()
+  const plainText = !bodyHtml?.trim()
   const iframeRef = React.useRef<HTMLIFrameElement>(null)
   const [height, setHeight] = React.useState(260)
   const srcDoc = React.useMemo(
@@ -53,6 +54,28 @@ export function MailHtmlFrame({
     frame.style.height = `${nextHeight}px`
     setHeight(nextHeight)
   }, [minHeight])
+
+  // A srcdoc frame does not inherit the app's chosen color scheme reliably.
+  // Follow the reader without regenerating the document or touching HTML mail.
+  React.useLayoutEffect(() => {
+    const frame = iframeRef.current
+    if (!frame || !plainText) return
+    const sync = () => {
+      const doc = frame.contentDocument
+      if (!doc?.body) return
+      const style = getComputedStyle(frame)
+      doc.documentElement.style.colorScheme = style.colorScheme
+      doc.body.style.color = style.color
+    }
+    const observer = new MutationObserver(sync)
+    observer.observe(document.documentElement, { attributeFilter: ["class", "data-lanqin-theme"] })
+    frame.addEventListener("load", sync)
+    sync()
+    return () => {
+      frame.removeEventListener("load", sync)
+      observer.disconnect()
+    }
+  }, [plainText])
 
   React.useEffect(() => {
     setHeight(260)
@@ -102,7 +125,10 @@ export function MailHtmlFrame({
       ref={iframeRef}
       data-lanqin-i18n-ignore
       title={translateUiText("邮件正文", language)}
-      className={className || "block w-full border-0 bg-white"}
+      className={
+        className ||
+        (plainText ? "block w-full border-0 bg-transparent" : "block w-full border-0 bg-white")
+      }
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       referrerPolicy="no-referrer"
       srcDoc={srcDoc}

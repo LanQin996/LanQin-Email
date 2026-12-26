@@ -254,7 +254,7 @@ Mail flow:
 
 ## Interface themes
 
-Admins can switch the site appearance under **System Settings → Appearance**. [Theme packages](./docs/theme-packages.md) can be uploaded or installed from a public GitHub Release and activated independently for webmail and administration. See the [bundled palette guide](./docs/themes.md) for build-time theming.
+Admins can preview and select independent, bundled React themes under **System Settings → Appearance**. Use the [React Theme SDK and starter](./docs/themes.md) to develop TSX components with mock data. New themes require source review and a web build; the application never installs executable themes at runtime.
 
 ## Open API
 

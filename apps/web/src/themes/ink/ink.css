@@ -1,0 +1,28 @@
+html[data-lanqin-theme="ink"]:not(.dark) {
+  --background: 42 25% 98%;
+  --foreground: 155 10% 13%;
+  --primary: 154 26% 22%;
+  --primary-foreground: 60 14% 98%;
+  --muted: 130 9% 92%;
+  --muted-foreground: 140 9% 37%;
+  --accent: 136 13% 88%;
+  --sidebar-background: 133 11% 94%;
+  --sidebar-accent: 136 13% 88%;
+  --border: 135 8% 84%;
+  --radius: 0.75rem;
+}
+
+html[data-lanqin-theme="ink"].dark {
+  --background: 150 7% 10%;
+  --foreground: 135 13% 94%;
+  --card: 150 7% 13%;
+  --primary: 143 22% 78%;
+  --primary-foreground: 150 10% 12%;
+  --muted: 148 8% 17%;
+  --muted-foreground: 145 8% 70%;
+  --accent: 145 12% 22%;
+  --sidebar-background: 154 8% 12%;
+  --sidebar-accent: 145 12% 22%;
+  --border: 140 9% 24%;
+  --radius: 0.75rem;
+}

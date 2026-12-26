@@ -19,6 +19,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import type { AdminOverviewSlots, AdminShellSlots } from "./contract"
 
 export function ClassicShell({
+  previewMobile,
   brand,
   brandLabel,
   sidebarLanguage,
@@ -33,7 +34,7 @@ export function ClassicShell({
   children,
 }: AdminShellSlots) {
   return (
-    <SidebarProvider data-lanqin-admin-layout="classic">
+    <SidebarProvider previewMobile={previewMobile} data-lanqin-admin-layout="classic">
       <Sidebar collapsible="icon">
         <SidebarHeader>
           <SidebarMenu>

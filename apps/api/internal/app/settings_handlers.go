@@ -92,21 +92,19 @@ type systemSettingsUpdate struct {
 }
 
 type PublicSettings struct {
-	ThemeID                    string                  `json:"themeId"`
-	FrontLayoutID              string                  `json:"frontLayoutId"`
-	ThemePackage               *themePackageAppearance `json:"themePackage,omitempty"`
-	OpenRegistration           bool                    `json:"openRegistration"`
-	InviteRegistrationEnabled  bool                    `json:"inviteRegistrationEnabled"`
-	TurnstileEnabled           bool                    `json:"turnstileEnabled"`
-	TurnstileSiteKey           string                  `json:"turnstileSiteKey"`
-	PublicHostname             string                  `json:"publicHostname"`
-	SiteTitle                  string                  `json:"siteTitle"`
-	MailAutoRefresh            bool                    `json:"mailAutoRefresh"`
-	MailRefreshMs              int                     `json:"mailRefreshMs"`
-	ExternalIMAPEnabled        bool                    `json:"externalImapEnabled"`
-	LinuxDoSSOEnabled          bool                    `json:"linuxDoSSOEnabled"`
-	LinuxDoRegistrationEnabled bool                    `json:"linuxDoRegistrationEnabled"`
-	MailboxDomains             []PublicDomain          `json:"mailboxDomains,omitempty"`
+	FrontLayoutID              string         `json:"frontLayoutId"`
+	OpenRegistration           bool           `json:"openRegistration"`
+	InviteRegistrationEnabled  bool           `json:"inviteRegistrationEnabled"`
+	TurnstileEnabled           bool           `json:"turnstileEnabled"`
+	TurnstileSiteKey           string         `json:"turnstileSiteKey"`
+	PublicHostname             string         `json:"publicHostname"`
+	SiteTitle                  string         `json:"siteTitle"`
+	MailAutoRefresh            bool           `json:"mailAutoRefresh"`
+	MailRefreshMs              int            `json:"mailRefreshMs"`
+	ExternalIMAPEnabled        bool           `json:"externalImapEnabled"`
+	LinuxDoSSOEnabled          bool           `json:"linuxDoSSOEnabled"`
+	LinuxDoRegistrationEnabled bool           `json:"linuxDoRegistrationEnabled"`
+	MailboxDomains             []PublicDomain `json:"mailboxDomains,omitempty"`
 }
 
 type PublicDomain struct {
@@ -131,15 +129,10 @@ func (a *App) handlePublicSettings(w http.ResponseWriter, r *http.Request) {
 	linuxDoEnabled := a.linuxDoEnabled()
 	settings := PublicSettings{OpenRegistration: a.cfg.OpenRegistration, InviteRegistrationEnabled: a.cfg.InviteRegistrationEnabled, TurnstileEnabled: enabled, TurnstileSiteKey: a.cfg.TurnstileSiteKey, PublicHostname: a.cfg.PublicHostname, SiteTitle: a.siteTitle(r.Context()), MailAutoRefresh: a.cfg.MailAutoRefresh, MailRefreshMs: refreshSeconds * 1000, ExternalIMAPEnabled: a.cfg.ExternalIMAPEnabled, LinuxDoSSOEnabled: linuxDoEnabled, LinuxDoRegistrationEnabled: linuxDoEnabled && a.cfg.LinuxDoRegistrationEnabled}
 
-	settings.ThemeID = defaultUIThemeID
-	if id, err := a.readUIThemeID(r.Context()); err == nil {
-		settings.ThemeID = id
-	}
 	settings.FrontLayoutID = defaultUILayoutID
 	if layouts, err := a.readUILayouts(r.Context()); err == nil {
 		settings.FrontLayoutID = layouts.FrontLayoutID
 	}
-	settings.ThemePackage = a.readActiveThemePackage(r.Context(), themePackageFront)
 
 	// Include available domains for mailbox creation during registration
 	if a.cfg.OpenRegistration || a.cfg.InviteRegistrationEnabled || (linuxDoEnabled && a.cfg.LinuxDoRegistrationEnabled) {

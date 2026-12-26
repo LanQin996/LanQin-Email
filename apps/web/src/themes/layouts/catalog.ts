@@ -1,33 +1,16 @@
-import { CLASSIC_LAYOUT, isLayoutManifest, resolveLayoutFrom, type LayoutSurface } from "./manifest"
-import workbench from "./packs/workbench/theme.json"
-import classic from "./packs/classic/theme.json"
+import type { Surface, ThemeLanguage, ThemeText } from "@lanqin/theme-sdk"
+import { uiText } from "@/lib/language"
+import { nativeThemes } from "../native"
 
-export { CLASSIC_LAYOUT, type LayoutSurface } from "./manifest"
+export type LayoutSurface = Surface
+export const CLASSIC_LAYOUT = "classic"
+export const layoutCatalog = nativeThemes.catalog
+export const resolveLayout = nativeThemes.resolve
 
-const entries: unknown[] = [classic, workbench]
-const customEntries = entries.slice(1).filter(isLayoutManifest)
-export const layoutCatalog = [
-  {
-    apiVersion: 1,
-    id: CLASSIC_LAYOUT,
-    name: "经典主题",
-    author: "LanQin Email",
-    surfaces: ["front", "admin"],
-  } as const,
-  ...customEntries.filter(
-    (entry, index) =>
-      entry.id !== CLASSIC_LAYOUT &&
-      customEntries.findIndex((item) => item.id === entry.id) === index
-  ),
-]
-
-export function supportsLayout(id: string | undefined, surface: LayoutSurface) {
-  return (
-    id !== undefined &&
-    layoutCatalog.some((item) => item.id === id && item.surfaces.some((entry) => entry === surface))
-  )
+export function themeName(name: string | ThemeText, language: ThemeLanguage) {
+  return typeof name === "string" ? uiText(name, undefined, language) : name[language]
 }
 
-export function resolveLayout(id: string | undefined, surface: LayoutSurface) {
-  return resolveLayoutFrom(layoutCatalog, id, surface)
+export function supportsLayout(id: string | undefined, surface: Surface) {
+  return id !== undefined && resolveLayout(id, surface) === id
 }

@@ -1,5 +1,5 @@
 import { SiteBrandingCard } from "@/components/site-branding-card"
-import { ThemeSettingsCard } from "@/components/theme-settings-card"
+import { LayoutSettingsCard } from "@/components/layout-settings-card"
 import { DomainCollectionDialog } from "@/components/domain-collection-dialog"
 import { BackupDestinationsSection } from "@/components/backup-destinations-section"
 import { localizePermissionInfo, permissionMessages } from "@/lib/permission-translations"
@@ -2633,8 +2633,8 @@ function SystemSettingsSection({
         {settingsNavigation}
         {settingsTab === "appearance" && canSettingsView && (
           <div className="space-y-4">
+            <LayoutSettingsCard canUpdate={canUpdateSettings} />
             <SiteBrandingCard title={settings?.siteTitle} canUpdate={canUpdateSettings} />
-            <ThemeSettingsCard canUpdate={canUpdateSettings} />
           </div>
         )}
         {settingsTab === "templates" && canViewTemplates && (
