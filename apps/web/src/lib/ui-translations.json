@@ -42,6 +42,30 @@
     "en": "https://github.com/owner/repo"
   },
   "主题管理": { "zh-TW": "主題管理", "en": "Theme management" },
+  "主题中心": { "zh-TW": "主題中心", "en": "Theme center" },
+  "主题包管理": { "zh-TW": "主題套件管理", "en": "Theme packages" },
+  "默认模板：{0}": { "zh-TW": "預設版型：{0}", "en": "Default layout: {0}" },
+  "保存默认模板": { "zh-TW": "儲存預設版型", "en": "Save default layout" },
+  "停用主题包后使用：{0}": {
+    "zh-TW": "停用主題套件後使用：{0}",
+    "en": "After disabling the package: {0}"
+  },
+  "预览基础配色": { "zh-TW": "預覽基礎配色", "en": "Preview base palette" },
+  "设为前后台默认模板": { "zh-TW": "設為前後台預設版型", "en": "Set as default for both areas" },
+  "全站基础配色": { "zh-TW": "全站基礎配色", "en": "Site color palette" },
+  "主题包未指定的颜色使用此配色": {
+    "zh-TW": "主題套件未指定的顏色使用此配色",
+    "en": "Base colors for values not set by a theme package"
+  },
+  "保存配色": { "zh-TW": "儲存配色", "en": "Save palette" },
+  "恢复经典配色": { "zh-TW": "還原經典配色", "en": "Restore classic colors" },
+  "例会时间确认": { "zh-TW": "例會時間確認", "en": "Confirm our meeting time" },
+  "下周的例会安排在周三上午十点。": {
+    "zh-TW": "下週的例會安排在週三上午十點。",
+    "en": "Next week’s meeting is on Wednesday at 10 am."
+  },
+  "本周进展": { "zh-TW": "本週進度", "en": "Weekly update" },
+  "项目计划": { "zh-TW": "專案計畫", "en": "Project plan" },
   "用户前台": { "zh-TW": "使用者前台", "en": "User-facing pages" },
   "管理后台": { "zh-TW": "管理後台", "en": "Admin dashboard" },
   "正在读取主题包": { "zh-TW": "正在讀取主題套件", "en": "Loading theme packages" },

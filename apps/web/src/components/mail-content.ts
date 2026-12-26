@@ -104,7 +104,7 @@ export function buildMailFrameSrcDoc(
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base target="_blank">
-${mailFrameBaseStyle()}
+${mailFrameBaseStyle(!bodyHtml.trim())}
 </head>
 <body>${sanitized}</body>
 </html>`
@@ -165,9 +165,9 @@ function foldMailQuotes(html: string, language: Language) {
   return wholeDocument ? doc.documentElement.outerHTML : doc.body.innerHTML
 }
 
-function mailFrameBaseStyle() {
+function mailFrameBaseStyle(plainText = false) {
   return `<style>
-  html, body { margin: 0; padding: 0; background: #fff; color: #111827; }
+  html, body { margin: 0; padding: 0; background: ${plainText ? "transparent" : "#fff"}; color: #111827; }
   body {
     box-sizing: border-box;
     overflow-wrap: anywhere;
@@ -183,7 +183,7 @@ function mailFrameBaseStyle() {
   a { color: #2563eb; }
   blockquote { margin: 16px 0; padding-left: 16px; border-left: 3px solid #d1d5db; color: #6b7280; }
   .mail-quoted-history { margin-top: 20px; }
-  .mail-quoted-history > summary { cursor: pointer; color: #6b7280; font-size: 13px; }
+  .mail-quoted-history > summary { cursor: pointer; color: ${plainText ? "inherit" : "#6b7280"}; font-size: 13px; }
 </style>`
 }
 

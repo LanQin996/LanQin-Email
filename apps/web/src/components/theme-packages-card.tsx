@@ -1,5 +1,5 @@
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { LayoutPreviewDialog } from "@/components/layout-preview-dialog"
 import { Badge } from "@/components/ui/badge"
@@ -105,14 +105,15 @@ function receipt(action: PackageAction) {
   }
 }
 
-export function ThemePackagesCard({ canUpdate }: { canUpdate: boolean }) {
+export function ThemePackagesCard({
+  canUpdate,
+  query,
+}: {
+  canUpdate: boolean
+  query: UseQueryResult<ThemePackageCatalog>
+}) {
   useLanguage()
   const client = useQueryClient()
-  const query = useQuery({
-    queryKey: themePackagesKey,
-    queryFn: themePackageApi.list,
-    refetchOnWindowFocus: true,
-  })
   const [file, setFile] = React.useState<File>()
   const fileInput = React.useRef<HTMLInputElement>(null)
   const [githubUrl, setGithubUrl] = React.useState("")
@@ -172,11 +173,11 @@ export function ThemePackagesCard({ canUpdate }: { canUpdate: boolean }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{uiText("主题管理")}</CardTitle>
+        <CardTitle>{uiText("主题包管理")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
         {!catalog && query.isPending && <p role="status">{uiText("正在读取主题包")}</p>}
-        {!catalog && query.isError && (
+        {query.isError && (
           <div className="space-y-2">
             <p role="alert">{uiText("无法读取主题包")}</p>
             <Button variant="outline" type="button" onClick={() => void query.refetch()}>
@@ -186,25 +187,6 @@ export function ThemePackagesCard({ canUpdate }: { canUpdate: boolean }) {
         )}
         {catalog && (
           <>
-            <div className="flex flex-wrap gap-2">
-              {surfaces.map(({ id, label }) => {
-                const active = catalog.packages.find((item) => item.id === catalog.active[id])
-                const version = catalog.activeVersions?.[id]
-                return (
-                  <Badge key={id} variant="outline" data-surface-status={id}>
-                    {uiText(label)}：{" "}
-                    {active ? (
-                      <span data-lanqin-i18n-ignore>
-                        {active.name}
-                        {version ? ` · ${version}` : ""}
-                      </span>
-                    ) : (
-                      uiText("站点默认外观")
-                    )}
-                  </Badge>
-                )
-              })}
-            </div>
             {canUpdate ? (
               <div className="grid gap-3 lg:grid-cols-2">
                 <form

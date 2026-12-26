@@ -8,6 +8,7 @@ export type AdminLayoutLink = Readonly<{
 }>
 
 export type AdminShellSlots = Readonly<{
+  previewMobile?: boolean
   brand: ReactNode
   brandLabel: string
   sidebarLanguage: ReactNode

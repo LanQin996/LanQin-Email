@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/ui/sidebar"
 import { cn } from "@/lib/utils"
 
 export type FrontDesktopSlots = {
+  preview?: boolean
   /** Existing interactive folder, label, mailbox, or profile navigation. */
   navigation: ReactNode
   /** Complete classic sidebar, including the rail-specific controls. */
@@ -22,6 +23,7 @@ export type FrontDesktopSlots = {
 }
 
 export function ClassicFrontDesktop({
+  preview,
   sidebar,
   toolbar,
   search,
@@ -29,6 +31,30 @@ export function ClassicFrontDesktop({
   sidebarPanelRef,
   onSidebarToggle,
 }: FrontDesktopSlots) {
+  const main = (
+    <section className="flex h-full min-h-0 flex-col">
+      <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-5">
+        {toolbar}
+        {search}
+      </header>
+      {content}
+    </section>
+  )
+  // Resizable panels register drag handles in the host document. The inert
+  // preview uses their initial proportions without mounting those handlers.
+  const sidebarSize = 15
+  if (preview) {
+    return (
+      <div
+        data-front-layout="classic"
+        className="grid h-full w-full"
+        style={{ gridTemplateColumns: `${sidebarSize}% minmax(0,1fr)` }}
+      >
+        <div className="border-r">{sidebar}</div>
+        {main}
+      </div>
+    )
+  }
   return (
     <ResizablePanelGroup
       direction="horizontal"
@@ -39,7 +65,7 @@ export function ClassicFrontDesktop({
         ref={sidebarPanelRef}
         collapsible
         collapsedSize={4}
-        defaultSize={15}
+        defaultSize={sidebarSize}
         minSize={11}
         maxSize={24}
         onCollapse={() => onSidebarToggle(true)}
@@ -48,14 +74,8 @@ export function ClassicFrontDesktop({
         {sidebar}
       </ResizablePanel>
       <ResizableHandle withHandle />
-      <ResizablePanel defaultSize={85} minSize={60}>
-        <section className="flex h-full min-h-0 flex-col">
-          <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-5">
-            {toolbar}
-            {search}
-          </header>
-          {content}
-        </section>
+      <ResizablePanel defaultSize={100 - sidebarSize} minSize={60}>
+        {main}
       </ResizablePanel>
     </ResizablePanelGroup>
   )
@@ -97,18 +117,31 @@ export function WorkbenchFrontDesktop({
 }
 
 export type FrontReaderSlots = {
+  preview?: boolean
   list: ReactNode
   reader: ReactNode
 }
 
-export function ClassicFrontReader({ list, reader }: FrontReaderSlots) {
+export function ClassicFrontReader({ list, reader, preview }: FrontReaderSlots) {
+  const listSize = 32
+  if (preview) {
+    return (
+      <div
+        className="grid min-h-0 flex-1"
+        style={{ gridTemplateColumns: `${listSize}% minmax(0,1fr)` }}
+      >
+        <div className="border-r">{list}</div>
+        {reader}
+      </div>
+    )
+  }
   return (
     <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
-      <ResizablePanel defaultSize={32} minSize={24} maxSize={44}>
+      <ResizablePanel defaultSize={listSize} minSize={24} maxSize={44}>
         {list}
       </ResizablePanel>
       <ResizableHandle withHandle />
-      <ResizablePanel defaultSize={68} minSize={44}>
+      <ResizablePanel defaultSize={100 - listSize} minSize={44}>
         {reader}
       </ResizablePanel>
     </ResizablePanelGroup>

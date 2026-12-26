@@ -2633,8 +2633,8 @@ function SystemSettingsSection({
         {settingsNavigation}
         {settingsTab === "appearance" && canSettingsView && (
           <div className="space-y-4">
-            <SiteBrandingCard title={settings?.siteTitle} canUpdate={canUpdateSettings} />
             <ThemeSettingsCard canUpdate={canUpdateSettings} />
+            <SiteBrandingCard title={settings?.siteTitle} canUpdate={canUpdateSettings} />
           </div>
         )}
         {settingsTab === "templates" && canViewTemplates && (

@@ -13,18 +13,27 @@ import {
 import { api, type PublicSettings } from "@/lib/api"
 import { uiText, useLanguage } from "@/lib/language"
 import { adminThemeKey } from "@/lib/site-theme"
+import { themePackageApi, themePackagesKey } from "@/lib/theme-packages"
 import { DEFAULT_THEME_ID, resolveThemeId, themes } from "@/themes/registry"
 import { LayoutSettingsCard } from "./layout-settings-card"
+import { LayoutPreviewDialog } from "./layout-preview-dialog"
+import { resolveLayout } from "@/themes/layouts/catalog"
 import { ThemePackagesCard } from "./theme-packages-card"
 
 const publicSettingsKey = ["public-settings"] as const
 
 export function ThemeSettingsCard({ canUpdate }: { canUpdate: boolean }) {
+  const packages = useQuery({
+    queryKey: themePackagesKey,
+    queryFn: themePackageApi.list,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+  })
   return (
     <div className="space-y-4">
-      <LayoutSettingsCard canUpdate={canUpdate} />
+      <LayoutSettingsCard canUpdate={canUpdate} packages={packages} />
       <ColorThemeSettingsCard canUpdate={canUpdate} />
-      <ThemePackagesCard canUpdate={canUpdate} />
+      <ThemePackagesCard canUpdate={canUpdate} query={packages} />
     </div>
   )
 }
@@ -34,6 +43,7 @@ function ColorThemeSettingsCard({ canUpdate }: { canUpdate: boolean }) {
   const client = useQueryClient()
   const current = useQuery({ queryKey: adminThemeKey, queryFn: api.uiTheme })
   const [selection, setSelection] = React.useState<string>()
+  const [preview, setPreview] = React.useState<HTMLElement>()
   const update = useMutation({
     mutationFn: api.setUITheme,
     onSuccess: (theme) => {
@@ -59,7 +69,7 @@ function ColorThemeSettingsCard({ canUpdate }: { canUpdate: boolean }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{uiText("外观主题")}</CardTitle>
+        <CardTitle>{uiText("全站基础配色")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
         {current.isPending && <p role="status">{uiText("正在加载主题设置")}</p>}
@@ -77,7 +87,7 @@ function ColorThemeSettingsCard({ canUpdate }: { canUpdate: boolean }) {
               <p role="status">{uiText("当前主题未安装，已回退到经典主题")}</p>
             )}
             <div className="space-y-2">
-              <Label htmlFor="site-theme-select">{uiText("全站主题")}</Label>
+              <Label htmlFor="site-theme-select">{uiText("主题包未指定的颜色使用此配色")}</Label>
               <Select value={selected} onValueChange={selectTheme} disabled={disabled}>
                 <SelectTrigger id="site-theme-select" className="max-w-sm">
                   <SelectValue />
@@ -90,6 +100,25 @@ function ColorThemeSettingsCard({ canUpdate }: { canUpdate: boolean }) {
                   ))}
                 </SelectContent>
               </Select>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={(event) => setPreview(event.currentTarget)}
+              >
+                {uiText("预览基础配色")}
+              </Button>
+              {preview && (
+                <LayoutPreviewDialog
+                  surface="front"
+                  id={resolveLayout(
+                    client.getQueryData<PublicSettings>(publicSettingsKey)?.frontLayoutId,
+                    "front"
+                  )}
+                  paletteId={selected}
+                  focusReturn={preview}
+                  onClose={() => setPreview(undefined)}
+                />
+              )}
             </div>
             {canUpdate ? (
               <div className="flex flex-wrap gap-2">
@@ -98,7 +127,7 @@ function ColorThemeSettingsCard({ canUpdate }: { canUpdate: boolean }) {
                   disabled={disabled || selected === savedTheme}
                   onClick={() => update.mutate(selected)}
                 >
-                  {update.isPending ? uiText("保存中...") : uiText("应用主题")}
+                  {update.isPending ? uiText("保存中...") : uiText("保存配色")}
                 </Button>
                 <Button
                   type="button"
@@ -106,7 +135,7 @@ function ColorThemeSettingsCard({ canUpdate }: { canUpdate: boolean }) {
                   disabled={disabled || savedTheme === DEFAULT_THEME_ID}
                   onClick={() => update.mutate(DEFAULT_THEME_ID)}
                 >
-                  {uiText("关闭自定义主题")}
+                  {uiText("恢复经典配色")}
                 </Button>
               </div>
             ) : (

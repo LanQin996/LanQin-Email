@@ -45,6 +45,7 @@ const SidebarProvider = React.forwardRef<
   HTMLDivElement,
   React.ComponentProps<"div"> & {
     defaultOpen?: boolean
+    previewMobile?: boolean
     open?: boolean
     onOpenChange?: (open: boolean) => void
   }
@@ -52,6 +53,7 @@ const SidebarProvider = React.forwardRef<
   (
     {
       defaultOpen = true,
+      previewMobile,
       open: openProp,
       onOpenChange: setOpenProp,
       className,
@@ -61,7 +63,8 @@ const SidebarProvider = React.forwardRef<
     },
     ref
   ) => {
-    const isMobile = useIsMobile()
+    const deviceMobile = useIsMobile()
+    const isMobile = previewMobile ?? deviceMobile
     const [openMobile, setOpenMobile] = React.useState(false)
 
     // This is the internal state of the sidebar.
@@ -90,6 +93,7 @@ const SidebarProvider = React.forwardRef<
 
     // Adds a keyboard shortcut to toggle the sidebar.
     React.useEffect(() => {
+      if (previewMobile !== undefined) return
       const handleKeyDown = (event: KeyboardEvent) => {
         if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
           event.preventDefault()
@@ -99,7 +103,7 @@ const SidebarProvider = React.forwardRef<
 
       window.addEventListener("keydown", handleKeyDown)
       return () => window.removeEventListener("keydown", handleKeyDown)
-    }, [toggleSidebar])
+    }, [toggleSidebar, previewMobile])
 
     // We add a state so that we can do data-state="expanded" or "collapsed".
     // This makes it easier to style the sidebar with Tailwind classes.
