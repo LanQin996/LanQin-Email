@@ -49,7 +49,6 @@ import type {
   SystemSettings,
   SystemSettingsPayload,
   PublicSettings,
-  UIThemeSettings,
   UILayoutSettings,
   SiteLayout,
   LoginPayload,
@@ -128,12 +127,6 @@ export async function request<T>(
 
 export const api = {
   publicSettings: () => request<PublicSettings>("/api/public/settings"),
-  uiTheme: () => request<UIThemeSettings>("/api/admin/settings/theme"),
-  setUITheme: (themeId: string) =>
-    request<UIThemeSettings>("/api/admin/settings/theme", {
-      method: "POST",
-      body: JSON.stringify({ themeId }),
-    }),
   siteLayout: () => request<SiteLayout>("/api/me/site-layout"),
   uiLayouts: () => request<UILayoutSettings>("/api/admin/settings/layouts"),
   setUILayouts: (selection: Partial<UILayoutSettings>) =>

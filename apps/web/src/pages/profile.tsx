@@ -1,7 +1,7 @@
 import { LayoutBoundary } from "@/components/layout-boundary"
-import { useTemplateLayout } from "@/lib/template-layout"
+import { useFrontTemplate } from "@/lib/template-layout"
 import type { FrontDesktopSlots } from "@/themes/layouts/front/front-layout"
-import { frontTemplateLayouts, getFrontLayoutTemplate } from "@/themes/layouts/front/registry"
+import { frontTemplateLayouts } from "@/themes/layouts/front/registry"
 import {
   uiMessage,
   type UiText,
@@ -205,11 +205,10 @@ export function ProfilePage() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = React.useState(false)
   const [externalRunAccountId, setExternalRunAccountId] = React.useState("")
   const isMobile = useIsMobile()
-  const layoutId = useTemplateLayout("front")
-  const template = getFrontLayoutTemplate(layoutId)
+  const template = useFrontTemplate()
   const { desktop: DesktopLayout } = template
   const { desktop: ClassicDesktop } = frontTemplateLayouts.classic
-  const customLayout = template.id !== "classic"
+  const customLayout = template.desktopId !== "classic"
   const sidebarCollapsed = !isMobile && classicSidebarCollapsed
   React.useEffect(() => {
     if (isMobile || customLayout) setSidebarCollapsed(false)
@@ -823,7 +822,7 @@ export function ProfilePage() {
           <LogOut className="h-4 w-4" />
           {!sidebarCollapsed && <span>{uiText("退出登录")}</span>}
         </Button>
-        {!isMobile && (
+        {!isMobile && !customLayout && (
           <>
             <Separator className="my-2" />
             <Button
@@ -848,6 +847,8 @@ export function ProfilePage() {
 
   const desktopSlots: FrontDesktopSlots = {
     sidebar: sidebarContent,
+    userMenu: profileIdentity,
+    onToggleTheme: () => setDarkMode((value) => !value),
     navigation: (
       <>
         {profileNavigation}
@@ -913,7 +914,10 @@ export function ProfilePage() {
             </ScrollArea>
           </div>
         ) : customLayout ? (
-          <LayoutBoundary layoutId={template.id} fallback={<ClassicDesktop {...desktopSlots} />}>
+          <LayoutBoundary
+            layoutId={template.desktopId}
+            fallback={<ClassicDesktop {...desktopSlots} />}
+          >
             <DesktopLayout {...desktopSlots} />
           </LayoutBoundary>
         ) : (

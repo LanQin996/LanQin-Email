@@ -102,6 +102,7 @@ export function RegisterPage() {
   if (me.data?.user) return <Navigate to="/" replace />
   return (
     <FrontAuthLayout
+      page="register"
       layoutId={layoutId}
       brand={
         <>

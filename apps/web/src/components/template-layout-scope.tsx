@@ -1,12 +1,23 @@
 import * as React from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useLocation } from "react-router-dom"
-import { api, type ThemePackageAppearance } from "@/lib/api"
+import { api } from "@/lib/api"
 import { activeAdminLayoutKey, publicLayoutKey, TemplateLayoutContext } from "@/lib/template-layout"
 import { CLASSIC_LAYOUT, resolveLayout, type LayoutSurface } from "@/themes/layouts/catalog"
-import { normalizeThemePackage, runtimeThemeCSS } from "@/themes/runtime-package"
+import { ThemeContext } from "@lanqin/theme-sdk"
+import { useLanguage } from "@/lib/language"
+import { resolveFrontTemplate } from "@/themes/layouts/front/registry"
 
-type LayoutSnapshot = { id: string; themePackage?: ThemePackageAppearance }
+type LayoutSnapshot = { id: string }
+
+function watchColorMode(notify: () => void) {
+  const observer = new MutationObserver(notify)
+  observer.observe(document.documentElement, { attributeFilter: ["class"] })
+  return () => observer.disconnect()
+}
+function isDark() {
+  return document.documentElement.classList.contains("dark")
+}
 const classicSnapshot: LayoutSnapshot = { id: CLASSIC_LAYOUT }
 
 const initialSettingsWaitMs = 1_200
@@ -58,17 +69,14 @@ function TemplateLayoutSession({
   const current = surface === "front" ? front : admin
   const frontLayoutId = front.data?.frontLayoutId
   const adminLayoutId = admin.data?.adminLayoutId
-  const data = current.data?.themePackage
-  const availableLayout = React.useMemo(() => {
-    const themePackage = normalizeThemePackage(data)
-    return {
-      id: resolveLayout(
-        themePackage?.layout ?? (surface === "front" ? frontLayoutId : adminLayoutId),
-        surface
-      ),
-      themePackage,
-    }
-  }, [adminLayoutId, data, frontLayoutId, surface])
+  const [language] = useLanguage()
+  const dark = React.useSyncExternalStore(watchColorMode, isDark)
+  const availableLayout = React.useMemo(
+    () => ({
+      id: resolveLayout(surface === "front" ? frontLayoutId : adminLayoutId, surface),
+    }),
+    [adminLayoutId, frontLayoutId, surface]
+  )
 
   React.useLayoutEffect(() => {
     if (!forceClassic && current.isFetchedAfterMount) {
@@ -85,15 +93,22 @@ function TemplateLayoutSession({
   }, [availableLayout, forceClassic, snapshot])
 
   const active = forceClassic ? classicSnapshot : snapshot
-  const activePackage = active?.themePackage
+  const context = React.useMemo(() => {
+    if (!active) return null
+    return {
+      surface,
+      id: active.id,
+      front: surface === "front" ? resolveFrontTemplate(active.id) : undefined,
+    }
+  }, [active, surface])
   React.useLayoutEffect(() => {
-    if (!activePackage) return
-    const style = document.createElement("style")
-    style.dataset.lanqinRuntimeTheme = surface
-    style.textContent = runtimeThemeCSS(activePackage)
-    document.head.append(style)
-    return () => style.remove()
-  }, [activePackage, surface])
+    if (!active) return
+    const root = document.documentElement
+    root.dataset.lanqinTheme = active.id
+    return () => {
+      delete root.dataset.lanqinTheme
+    }
+  }, [active])
 
   // Preserve the mounted application tree when a later poll or settings save
   // returns a different template. Re-entry or an explicit reload adopts it.
@@ -101,8 +116,8 @@ function TemplateLayoutSession({
     return <div className="min-h-svh bg-background" aria-hidden="true" />
   }
   return (
-    <TemplateLayoutContext.Provider value={{ surface, id: active.id }}>
-      {children}
-    </TemplateLayoutContext.Provider>
+    <ThemeContext.Provider value={{ id: active.id, surface, language, dark, preview: false }}>
+      <TemplateLayoutContext.Provider value={context}>{children}</TemplateLayoutContext.Provider>
+    </ThemeContext.Provider>
   )
 }

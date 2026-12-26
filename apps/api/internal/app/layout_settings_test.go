@@ -75,15 +75,21 @@ func TestUILayoutSettingsAccessAndPersistence(t *testing.T) {
 		t.Fatalf("settings reader default: status=%d got=%+v", status, got)
 	}
 
-	// Existing installations can retain the existing style independently.
-	if status := admin.do(http.MethodPost, "/api/admin/settings/theme", uiThemeSettings{ThemeID: "paper"}, nil); status != http.StatusOK {
-		t.Fatalf("seed prior theme: status=%d", status)
+	for _, retired := range []string{"/api/admin/settings/theme", "/api/admin/settings/theme-packages", "/api/admin/settings/theme-packages/upload", "/api/admin/settings/theme-packages/github"} {
+		if status := admin.do(http.MethodPost, retired, map[string]string{}, nil); status != http.StatusNotFound && status != http.StatusMethodNotAllowed {
+			t.Fatalf("unexpected handler at %s: %d", retired, status)
+		}
 	}
 	assertPublic := func(wantFront string) {
 		t.Helper()
 		var data map[string]any
-		if status := guest.do(http.MethodGet, "/api/public/settings", nil, &data); status != http.StatusOK || data["frontLayoutId"] != wantFront || data["themeId"] != "paper" {
-			t.Fatalf("public layouts and old theme: status=%d front=%v theme=%v", status, data["frontLayoutId"], data["themeId"])
+		if status := guest.do(http.MethodGet, "/api/public/settings", nil, &data); status != http.StatusOK || data["frontLayoutId"] != wantFront {
+			t.Fatalf("public layout: status=%d front=%v", status, data["frontLayoutId"])
+		}
+		for _, key := range []string{"themeId", "themePackage"} {
+			if _, exists := data[key]; exists {
+				t.Fatalf("retired data exposed: %s", key)
+			}
 		}
 		if _, leaks := data["adminLayoutId"]; leaks {
 			t.Fatal("admin layout leaked in unauthenticated public settings")

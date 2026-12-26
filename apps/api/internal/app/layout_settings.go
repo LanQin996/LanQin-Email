@@ -7,16 +7,23 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"time"
 )
 
 const (
-	uiLayoutSettingKey = "appearance.layouts.v1"
+	uiLayoutSettingKey = "appearance.react-layouts"
 	defaultUILayoutID  = "classic"
 	layoutUpdateTries  = 8
 )
 
 var errUILayoutConflict = errors.New("site layout settings changed concurrently")
+var layoutIDPattern = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
+
+// The web build owns the registry. A stored ID is never a module path or URL.
+func validUIThemeID(id string) bool {
+	return len(id) <= 48 && layoutIDPattern.MatchString(id)
+}
 
 type uiLayoutSettings struct {
 	FrontLayoutID string `json:"frontLayoutId"`
@@ -149,10 +156,7 @@ func (a *App) handleGetAdminUILayout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
-	respondJSON(w, http.StatusOK, struct {
-		AdminLayoutID string                  `json:"adminLayoutId"`
-		ThemePackage  *themePackageAppearance `json:"themePackage,omitempty"`
-	}{settings.AdminLayoutID, a.readActiveThemePackage(r.Context(), themePackageAdmin)})
+	respondJSON(w, http.StatusOK, map[string]string{"adminLayoutId": settings.AdminLayoutID})
 }
 
 func (a *App) handleUpdateUILayouts(w http.ResponseWriter, r *http.Request) {

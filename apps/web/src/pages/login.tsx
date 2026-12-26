@@ -85,6 +85,7 @@ export function LoginPage() {
   if (me.data?.user) return <Navigate to={returnTo} replace />
   return (
     <FrontAuthLayout
+      page="login"
       layoutId={layoutId}
       brand={
         <>

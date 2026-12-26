@@ -16,7 +16,11 @@
     "noEmit": true,
     "jsx": "react-jsx",
     "baseUrl": ".",
-    "paths": { "@/*": ["src/*"] }
+    "paths": {
+      "@lanqin/theme-sdk": ["src/theme-sdk/index.ts"],
+      "@lanqin/theme-ui": ["src/theme-sdk/ui.ts"],
+      "@/*": ["src/*"]
+    }
   },
   "include": ["src", "vite.config.ts"],
   "references": []

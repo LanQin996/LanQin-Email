@@ -1,27 +1,19 @@
-import type { ReactNode, RefObject } from "react"
-import type { ImperativePanelHandle } from "react-resizable-panels"
+import type { FrontDesktopSlots, FrontReaderSlots, FrontAuthSlots } from "@lanqin/theme-sdk"
+export type { FrontDesktopSlots, FrontReaderSlots, FrontAuthSlots } from "@lanqin/theme-sdk"
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { Sidebar } from "@/components/ui/sidebar"
 import { cn } from "@/lib/utils"
-
-export type FrontDesktopSlots = {
-  /** Existing interactive folder, label, mailbox, or profile navigation. */
-  navigation: ReactNode
-  /** Complete classic sidebar, including the rail-specific controls. */
-  sidebar: ReactNode
-  /** Account and mailbox controls for the Workbench top bar. */
-  identity?: ReactNode
-  primaryNavigation?: ReactNode
-  /** Existing actions and search, independent of layout. */
-  toolbar: ReactNode
-  search?: ReactNode
-  /** Already-authorized mail or profile content. Never place data fetching here. */
-  content: ReactNode
-  sidebarPanelRef: RefObject<ImperativePanelHandle>
-  onSidebarToggle: (collapsed: boolean) => void
-}
+import {
+  MailIdentity,
+  MailNavigation,
+  MailToolbar,
+  MailboxContent,
+  PrimaryFolders,
+  SearchBar,
+} from "@lanqin/theme-ui"
 
 export function ClassicFrontDesktop({
+  preview,
   sidebar,
   toolbar,
   search,
@@ -29,6 +21,30 @@ export function ClassicFrontDesktop({
   sidebarPanelRef,
   onSidebarToggle,
 }: FrontDesktopSlots) {
+  const main = (
+    <section className="flex h-full min-h-0 flex-col">
+      <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-5">
+        {toolbar}
+        {search}
+      </header>
+      {content}
+    </section>
+  )
+  // Resizable panels register drag handles in the host document. The inert
+  // preview uses their initial proportions without mounting those handlers.
+  const sidebarSize = 15
+  if (preview) {
+    return (
+      <div
+        data-front-layout="classic"
+        className="grid h-full w-full"
+        style={{ gridTemplateColumns: `${sidebarSize}% minmax(0,1fr)` }}
+      >
+        <div className="border-r">{sidebar}</div>
+        {main}
+      </div>
+    )
+  }
   return (
     <ResizablePanelGroup
       direction="horizontal"
@@ -39,7 +55,7 @@ export function ClassicFrontDesktop({
         ref={sidebarPanelRef}
         collapsible
         collapsedSize={4}
-        defaultSize={15}
+        defaultSize={sidebarSize}
         minSize={11}
         maxSize={24}
         onCollapse={() => onSidebarToggle(true)}
@@ -48,67 +64,59 @@ export function ClassicFrontDesktop({
         {sidebar}
       </ResizablePanel>
       <ResizableHandle withHandle />
-      <ResizablePanel defaultSize={85} minSize={60}>
-        <section className="flex h-full min-h-0 flex-col">
-          <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-5">
-            {toolbar}
-            {search}
-          </header>
-          {content}
-        </section>
+      <ResizablePanel defaultSize={100 - sidebarSize} minSize={60}>
+        {main}
       </ResizablePanel>
     </ResizablePanelGroup>
   )
 }
 
-export function WorkbenchFrontDesktop({
-  navigation,
-  identity,
-  primaryNavigation,
-  toolbar,
-  search,
-  content,
-}: FrontDesktopSlots) {
+export function WorkbenchFrontDesktop() {
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-muted/20" data-front-layout="workbench">
       <header
         className="flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b bg-background px-4 py-2.5 lg:px-5"
         data-front-slot="top-bar"
       >
-        {identity && <div className="flex min-w-0 flex-wrap items-center gap-2">{identity}</div>}
-        {primaryNavigation && (
-          <div className="order-last w-full min-w-0 xl:order-none xl:w-auto">
-            {primaryNavigation}
-          </div>
-        )}
+        <MailIdentity className="flex min-w-0 flex-wrap items-center gap-2" />
+        <PrimaryFolders className="order-last w-full min-w-0 xl:order-none xl:w-auto" />
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-          {toolbar}
-          {search && <div className="w-full max-w-72 sm:w-56 lg:w-72">{search}</div>}
+          <MailToolbar />
+          <SearchBar className="w-full max-w-72 sm:w-56 lg:w-72" />
         </div>
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(9.5rem,16%)_minmax(0,1fr)]">
         <Sidebar collapsible="none" className="min-h-0 w-full border-r bg-sidebar">
-          {navigation}
+          <MailNavigation />
         </Sidebar>
-        <section className="flex min-h-0 min-w-0 flex-col p-2 lg:p-3">{content}</section>
+        <section className="flex min-h-0 min-w-0 flex-col p-2 lg:p-3">
+          <MailboxContent />
+        </section>
       </div>
     </div>
   )
 }
 
-export type FrontReaderSlots = {
-  list: ReactNode
-  reader: ReactNode
-}
-
-export function ClassicFrontReader({ list, reader }: FrontReaderSlots) {
+export function ClassicFrontReader({ list, reader, preview }: FrontReaderSlots) {
+  const listSize = 32
+  if (preview) {
+    return (
+      <div
+        className="grid min-h-0 flex-1"
+        style={{ gridTemplateColumns: `${listSize}% minmax(0,1fr)` }}
+      >
+        <div className="border-r">{list}</div>
+        {reader}
+      </div>
+    )
+  }
   return (
     <ResizablePanelGroup direction="horizontal" className="min-h-0 flex-1">
-      <ResizablePanel defaultSize={32} minSize={24} maxSize={44}>
+      <ResizablePanel defaultSize={listSize} minSize={24} maxSize={44}>
         {list}
       </ResizablePanel>
       <ResizableHandle withHandle />
-      <ResizablePanel defaultSize={68} minSize={44}>
+      <ResizablePanel defaultSize={100 - listSize} minSize={44}>
         {reader}
       </ResizablePanel>
     </ResizablePanelGroup>
@@ -132,14 +140,6 @@ export function WorkbenchFrontReader({ list, reader }: FrontReaderSlots) {
       </div>
     </div>
   )
-}
-
-export type FrontAuthSlots = {
-  /** Site identity and existing language control. */
-  brand: ReactNode
-  /** Login or registration form and its existing navigation/actions. */
-  children: ReactNode
-  footer?: ReactNode
 }
 
 /** Keeps the same form DOM mounted when an administrator changes the layout. */

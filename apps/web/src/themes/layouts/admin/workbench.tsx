@@ -2,19 +2,16 @@ import { Link } from "react-router-dom"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import type { AdminOverviewSlots, AdminShellSlots } from "./contract"
+import {
+  AdminAccount,
+  AdminBrand,
+  AdminLanguage,
+  AdminNavigation,
+  AdminContent,
+  AdminSignOut,
+} from "@lanqin/theme-ui"
 
-export function WorkbenchShell({
-  brand,
-  brandLabel,
-  compactLanguage,
-  account,
-  accountLabel,
-  signOut,
-  navigationLabel,
-  activeKey,
-  links,
-  children,
-}: AdminShellSlots) {
+export function WorkbenchShell({ brandLabel, accountLabel }: AdminShellSlots) {
   return (
     <div data-lanqin-admin-layout="workbench" className="flex h-svh min-w-0 flex-col bg-muted/20">
       <header className="shrink-0 border-b bg-background">
@@ -27,44 +24,23 @@ export function WorkbenchShell({
             asChild
           >
             <Link to="/" aria-label={brandLabel}>
-              {brand}
+              <AdminBrand />
             </Link>
           </Button>
           <div className="flex min-w-0 shrink-0 items-center gap-1 max-sm:[&_[data-admin-shell-detail]]:hidden sm:gap-2">
-            {compactLanguage}
+            <AdminLanguage />
             <Button type="button" variant="ghost" size="sm" className="min-w-0 gap-2 px-1" asChild>
               <Link to="/profile" aria-label={accountLabel}>
-                {account}
+                <AdminAccount />
               </Link>
             </Button>
-            {signOut}
+            <AdminSignOut />
           </div>
         </div>
-        {links.length > 0 && (
-          <nav
-            aria-label={navigationLabel}
-            className="mx-auto flex max-w-[100rem] items-center gap-1 overflow-x-auto px-3 pb-2 pt-1.5 sm:px-6"
-          >
-            {links.map(({ key, href, label, icon }) => (
-              <Button
-                key={key}
-                type="button"
-                variant={activeKey === key ? "secondary" : "ghost"}
-                size="sm"
-                className="shrink-0 gap-2"
-                asChild
-              >
-                <Link to={href} aria-current={activeKey === key ? "page" : undefined}>
-                  {icon}
-                  {label}
-                </Link>
-              </Button>
-            ))}
-          </nav>
-        )}
+        <AdminNavigation className="mx-auto flex max-w-[100rem] items-center gap-1 overflow-x-auto px-3 pb-2 pt-1.5 sm:px-6" />
       </header>
       <ScrollArea className="min-h-0 flex-1">
-        <div className="mx-auto w-full max-w-[100rem]">{children}</div>
+        <AdminContent className="mx-auto w-full max-w-[100rem]" />
       </ScrollArea>
     </div>
   )
