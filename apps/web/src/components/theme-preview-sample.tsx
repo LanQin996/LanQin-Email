@@ -7,11 +7,19 @@ import { SidebarProvider } from "@/components/ui/sidebar"
 import { uiText } from "@/lib/language"
 import { getAdminLayoutTemplate } from "@/themes/layouts/admin/registry"
 import { FrontAuthLayout } from "@/themes/layouts/front/front-auth-layout"
-import { getFrontLayoutTemplate } from "@/themes/layouts/front/registry"
+import { resolveFrontTemplate } from "@/themes/layouts/front/registry"
+import { messageRowStyles, type FrontVariants } from "@/themes/front-variants"
+import { cn } from "@/lib/utils"
 import { SenderAvatar } from "@/themes/layouts/front/minimal"
 import type { LayoutSurface } from "@/themes/layouts/catalog"
 
-type Sample = { id: string; surface: LayoutSurface; page: string; mobile: boolean }
+type Sample = {
+  id: string
+  surface: LayoutSurface
+  page: string
+  mobile: boolean
+  variants?: FrontVariants
+}
 
 const address = "demo@example.test"
 const brand = (
@@ -52,15 +60,16 @@ function Fields() {
   )
 }
 
-function FrontSample({ id, mobile, page }: Sample) {
+function FrontSample({ id, mobile, page, variants }: Sample) {
   const ref = React.useRef<ImperativePanelHandle>(null)
+  const template = resolveFrontTemplate(id, variants)
   const {
     desktop: Desktop,
     reader: Reader,
     mobileDock: MobileDock,
     iconNavigation,
     senderAvatars,
-  } = getFrontLayoutTemplate(id)
+  } = template
   const profile = page === "profile"
   const identity = (
     <>
@@ -130,13 +139,12 @@ function FrontSample({ id, mobile, page }: Sample) {
       {["例会时间确认", "本周进展", "项目计划", "示例邮件"].map((title, i) => (
         <div
           key={title}
-          className={
-            senderAvatars
-              ? `mx-2 my-1 flex gap-3 rounded-lg p-3 ${!i && !mobile ? "bg-accent" : ""}`
-              : i === 0 && !mobile
-                ? "border-b bg-muted p-5"
-                : "border-b p-5"
-          }
+          className={cn(
+            "flex gap-3 border-b",
+            mobile ? "p-3" : "p-4",
+            messageRowStyles(template, mobile),
+            !i && !mobile && "bg-accent"
+          )}
         >
           {senderAvatars && (
             <SenderAvatar name={["Alex", "Morgan", "Kai", "Sam"][i]} unread={i < 2} />
@@ -218,7 +226,7 @@ function FrontSample({ id, mobile, page }: Sample) {
         toolbar={
           profile ? (
             <strong>{uiText("个人中心")}</strong>
-          ) : id === "classic" || iconNavigation ? (
+          ) : template.desktopId === "classic" || iconNavigation ? (
             <Inbox />
           ) : (
             compose

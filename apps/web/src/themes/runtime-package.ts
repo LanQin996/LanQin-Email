@@ -1,12 +1,14 @@
 import type { ThemePackageAppearance } from "../lib/api-types"
 import { readThemeTokens } from "./contract"
+import { readFrontVariants } from "./front-variants"
 
 export function normalizeThemePackage(
   value: unknown,
   surface: "front" | "admin"
 ): ThemePackageAppearance | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
-  const { layout, light, dark } = value as Partial<ThemePackageAppearance>
+  const { layout, light, dark, variants } = value as Partial<ThemePackageAppearance>
+  if (surface !== "front" && variants !== undefined) return undefined
   if (
     layout !== "classic" &&
     layout !== "workbench" &&
@@ -14,7 +16,12 @@ export function normalizeThemePackage(
   )
     return undefined
   try {
-    return { layout, light: readThemeTokens(light, "light"), dark: readThemeTokens(dark, "dark") }
+    return {
+      layout,
+      light: readThemeTokens(light, "light"),
+      dark: readThemeTokens(dark, "dark"),
+      ...(variants === undefined ? {} : { variants: readFrontVariants(variants) }),
+    }
   } catch {
     return undefined
   }

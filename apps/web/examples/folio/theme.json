@@ -1,0 +1,46 @@
+{
+  "id": "folio",
+  "name": "Folio",
+  "apiVersion": 2,
+  "version": "1.0.0",
+  "surfaces": {
+    "front": {
+      "layout": "classic",
+      "variants": {
+        "navigation": "rail",
+        "messageList": "cards",
+        "avatars": "initials",
+        "density": "compact",
+        "mobileNavigation": "dock"
+      },
+      "light": {
+        "background": "36 22% 96%",
+        "foreground": "30 12% 14%",
+        "card": "36 50% 99%",
+        "card-foreground": "30 12% 14%",
+        "primary": "17 43% 30%",
+        "primary-foreground": "33 100% 98%",
+        "accent": "24 39% 88%",
+        "accent-foreground": "16 32% 17%",
+        "muted": "32 18% 91%",
+        "muted-foreground": "26 10% 37%",
+        "border": "32 17% 85%",
+        "radius": "0.875rem"
+      },
+      "dark": {
+        "background": "22 9% 10%",
+        "foreground": "33 23% 94%",
+        "card": "26 11% 14%",
+        "card-foreground": "33 23% 94%",
+        "primary": "24 51% 77%",
+        "primary-foreground": "24 19% 14%",
+        "accent": "22 20% 24%",
+        "accent-foreground": "33 23% 94%",
+        "muted": "25 11% 19%",
+        "muted-foreground": "31 14% 71%",
+        "border": "25 10% 24%",
+        "radius": "0.875rem"
+      }
+    }
+  }
+}

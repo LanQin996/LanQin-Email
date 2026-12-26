@@ -1,3 +1,5 @@
+import type { FrontVariants } from "@/themes/front-variants"
+
 export type PermissionKey =
   | "mail.access"
   | "mail.messages.read"
@@ -635,6 +637,7 @@ export type UIThemeSettings = { themeId: string }
 export type UILayoutSettings = { frontLayoutId: string; adminLayoutId: string }
 export type ThemePackageAppearance = {
   layout: "classic" | "workbench" | "minimal"
+  variants?: FrontVariants
   light: Record<string, string>
   dark: Record<string, string>
 }

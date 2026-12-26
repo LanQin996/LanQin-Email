@@ -15,8 +15,12 @@ function transpileThemeModule(name, transform = (source) => source) {
 const contractModule = transpileThemeModule("contract")
 const { DEFAULT_THEME_ID, readThemePack, renderThemeCSS, resolveThemeId, validateThemeIds } =
   await import(contractModule)
+const variantsModule = transpileThemeModule("front-variants")
+const { resolveFrontVariants, messageRowStyles, frontManifest } = await import(variantsModule)
 const { normalizeThemePackage, runtimeThemeCSS } = await import(
-  transpileThemeModule("runtime-package", (source) => source.replace("./contract", contractModule))
+  transpileThemeModule("runtime-package", (source) =>
+    source.replace("./contract", contractModule).replace("./front-variants", variantsModule)
+  )
 )
 
 const paperText = readFileSync(new URL("../src/themes/paper/theme.json", import.meta.url), "utf8")
@@ -163,36 +167,128 @@ test("layout pack manifests validate independently for each area", async () => {
   assert.equal(resolveLayoutFrom(layouts, "missing", "front"), "classic")
 })
 
+for (const [example, layout, version] of [
+  ["minimal-inbox", "minimal", 1],
+  ["folio", "classic", 2],
+]) {
+  test(`${example} is front-only and uses validated light and dark tokens`, () => {
+    const source = new URL(`../examples/${example}/theme.json`, import.meta.url)
+    const raw = readFileSync(source, "utf8")
+    assertUniqueJSONProperties(raw, source.pathname)
+    const { surfaces, apiVersion } = JSON.parse(raw)
+    assert.equal(apiVersion, version)
+    assert.deepEqual(Object.keys(surfaces), ["front"])
+    assert.equal(surfaces.front.layout, layout)
+    assert.deepEqual(normalizeThemePackage(surfaces.front, "front"), surfaces.front)
+    assert.equal(normalizeThemePackage(surfaces.front, "admin"), undefined)
+    for (const mode of ["light", "dark"]) {
+      const values = surfaces.front[mode]
+      for (const token of ["background", "card", "primary", "accent", "muted"]) {
+        const fg = token === "background" ? "foreground" : token + "-foreground"
+        assert.ok(contrast(values[token], values[fg]) >= 4.5, mode + " " + token)
+      }
+    }
+  })
+}
 
-test("minimal example is front-only and uses validated light and dark tokens", () => {
-  const source = new URL("../examples/minimal-inbox/theme.json", import.meta.url)
-  const raw = readFileSync(source, "utf8")
-  assertUniqueJSONProperties(raw, source.pathname)
-  const { surfaces } = JSON.parse(raw)
-  assert.deepEqual(Object.keys(surfaces), ["front"])
-  assert.equal(surfaces.front.layout, "minimal")
-  assert.deepEqual(normalizeThemePackage(surfaces.front, "front"), surfaces.front)
-  assert.equal(normalizeThemePackage(surfaces.front, "admin"), undefined)
-  for (const mode of ["light", "dark"]) {
-    const values = surfaces.front[mode]
-    for (const token of ["background", "card", "primary", "accent", "muted"]) {
-      const fg = token === "background" ? "foreground" : token + "-foreground"
-      assert.ok(contrast(values[token], values[fg]) >= 4.5, mode + " " + token)
+test("v2 front options reject unknown keys, bad types and admin overrides", () => {
+  const base = { layout: "classic", light: {}, dark: {} }
+  for (const variants of [
+    null,
+    [],
+    "rail",
+    { density: 0 },
+    { css: "display:none" },
+    { avatars: true },
+    { constructor: "rail" },
+    { navigation: "constructor" },
+    { mobileNavigation: "rail" },
+    { messageList: "cards " },
+    { avatars: "initials", density: "oversized" },
+  ]) {
+    assert.equal(normalizeThemePackage({ ...base, variants }, "front"), undefined)
+  }
+  assert.equal(
+    normalizeThemePackage({ ...base, variants: { avatars: "none" } }, "admin"),
+    undefined
+  )
+  assert.deepEqual(normalizeThemePackage(base, "admin"), base)
+})
+
+test("export a front-only draft without installation metadata or live state", () => {
+  const original = {
+    light: { radius: "1rem" },
+    dark: {},
+    source: "private",
+    variants: { avatars: "none" },
+  }
+  const draft = frontManifest("classic", { mobileNavigation: "dock" }, original)
+  assert.equal(draft.apiVersion, 2)
+  assert.deepEqual(draft.surfaces, {
+    front: {
+      layout: "classic",
+      light: original.light,
+      dark: {},
+      variants: { mobileNavigation: "dock" },
+    },
+  })
+  assert.deepEqual(original.variants, { avatars: "none" })
+  assert.throws(() => frontManifest("classic", { mobileNavigation: "custom" }))
+})
+
+test("v2 resolves independent choices without changing v1 defaults or CSS", () => {
+  const classic = resolveFrontVariants("classic")
+  const minimal = resolveFrontVariants("minimal")
+  assert.ok(!classic.dock && !classic.senderAvatars && !classic.iconNavigation)
+  assert.ok(minimal.dock && minimal.senderAvatars && minimal.iconNavigation)
+  assert.equal(resolveFrontVariants("workbench").desktopId, "workbench")
+  for (const [navigation, desktopId] of [
+    ["sidebar", "classic"],
+    ["top", "workbench"],
+    ["rail", "minimal"],
+  ]) {
+    for (const mobileNavigation of ["header", "dock"]) {
+      const variants = {
+        navigation,
+        mobileNavigation,
+        avatars: "none",
+        density: "compact",
+        messageList: "cards",
+      }
+      const appearance = normalizeThemePackage(
+        { layout: "minimal", light: {}, dark: {}, variants },
+        "front"
+      )
+      const style = resolveFrontVariants(appearance.layout, appearance.variants)
+      assert.equal(style.desktopId, desktopId)
+      assert.equal(style.iconNavigation, navigation === "rail")
+      assert.equal(style.dock, mobileNavigation === "dock")
+      assert.equal(style.senderAvatars, false)
+      assert.match(messageRowStyles(style, true).join(" "), /bg-card/)
+      assert.doesNotMatch(runtimeThemeCSS(appearance), /cards|compact|navigation/)
     }
   }
+  const divided = resolveFrontVariants("minimal", { messageList: "divided", avatars: "initials" })
+  assert.doesNotMatch(messageRowStyles(divided, false).join(" "), /rounded-lg/)
 })
 
 test("runtime package CSS uses only scoped allowlisted tokens from the selected appearance", () => {
-  const front = normalizeThemePackage({
-    layout: "workbench",
-    light: { background: "40 26% 96%", radius: "0.65rem" },
-    dark: { background: "28 17% 12%" },
-  }, "front")
-  const admin = normalizeThemePackage({
-    layout: "classic",
-    light: { background: "45 15% 97%" },
-    dark: {},
-  }, "admin")
+  const front = normalizeThemePackage(
+    {
+      layout: "workbench",
+      light: { background: "40 26% 96%", radius: "0.65rem" },
+      dark: { background: "28 17% 12%" },
+    },
+    "front"
+  )
+  const admin = normalizeThemePackage(
+    {
+      layout: "classic",
+      light: { background: "45 15% 97%" },
+      dark: {},
+    },
+    "admin"
+  )
   assert.equal(front.layout, "workbench")
   assert.equal(admin.layout, "classic")
   const frontCSS = postcss.parse(runtimeThemeCSS(front)).nodes
@@ -204,7 +300,10 @@ test("runtime package CSS uses only scoped allowlisted tokens from the selected 
   assert.equal(frontCSS[0].nodes.find(({ prop }) => prop === "--background").value, "40 26% 96%")
   assert.equal(frontCSS[1].nodes.find(({ prop }) => prop === "--background").value, "28 17% 12%")
   assert.equal(adminCSS[0].nodes.find(({ prop }) => prop === "--background").value, "45 15% 97%")
-  assert.equal(adminCSS[0].nodes.some(({ prop }) => prop === "--radius"), false)
+  assert.equal(
+    adminCSS[0].nodes.some(({ prop }) => prop === "--radius"),
+    false
+  )
   assert.equal(normalizeThemePackage({ ...front, layout: "external" }), undefined)
   assert.equal(normalizeThemePackage({ ...front, light: null }), undefined)
   assert.equal(normalizeThemePackage({ ...front, light: { radius: "3rem" } }), undefined)

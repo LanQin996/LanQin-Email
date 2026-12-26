@@ -127,6 +127,11 @@ func validStoredThemePackageAppearance(surface string, value themePackageAppeara
 	if !validThemePackageLayout(surface, value.Layout) {
 		return false
 	}
+	for key, option := range value.Variants {
+		if surface != themePackageFront || !validFrontVariant(key, option) {
+			return false
+		}
+	}
 	for _, group := range []map[string]string{value.Light, value.Dark} {
 		if group == nil {
 			return false
@@ -238,7 +243,7 @@ func (state *themePackageCatalog) activate(surface, id, version string) error {
 		return errThemePackagePreviewChanged
 	}
 	appearance, ok := record.Current.Surfaces[surface]
-	if !ok || !validStoredThemePackageAppearance(surface, appearance) {
+	if !ok || (len(appearance.Variants) > 0 && record.Current.APIVersion != 2) || !validStoredThemePackageAppearance(surface, appearance) {
 		return errThemePackageSurface
 	}
 	state.Active[surface] = activeThemePackageRevision{ID: id, Version: record.Current.Version, Appearance: appearance}

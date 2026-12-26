@@ -1,5 +1,6 @@
 import type { ComponentType } from "react"
-import { MinimalDesktop, MinimalReader, MinimalDock, MinimalAuth, type DockSlots } from "./minimal"
+import { MinimalDesktop, MinimalReader, MinimalDock, MinimalAuth } from "./minimal"
+import { resolveFrontVariants, type FrontVariants } from "@/themes/front-variants"
 import {
   ClassicFrontDesktop,
   ClassicFrontReader,
@@ -15,9 +16,6 @@ export type FrontLayoutTemplate = {
   id: string
   desktop: ComponentType<FrontDesktopSlots>
   reader: ComponentType<FrontReaderSlots>
-  mobileDock?: ComponentType<DockSlots>
-  iconNavigation?: boolean
-  senderAvatars?: boolean
   auth?: ComponentType<FrontAuthSlots & { layoutId: string }>
 }
 
@@ -26,9 +24,6 @@ export const frontTemplateLayouts = {
     id: "minimal",
     desktop: MinimalDesktop,
     reader: MinimalReader,
-    mobileDock: MinimalDock,
-    iconNavigation: true,
-    senderAvatars: true,
     auth: MinimalAuth,
   },
   classic: {
@@ -50,4 +45,15 @@ export function getFrontLayoutTemplate(id: string): FrontLayoutTemplate {
   return Object.prototype.hasOwnProperty.call(registry, id)
     ? registry[id]
     : frontTemplateLayouts.classic
+}
+
+export function resolveFrontTemplate(id: string, variants?: FrontVariants) {
+  const base = getFrontLayoutTemplate(id)
+  const style = resolveFrontVariants(base.id, variants)
+  return {
+    ...base,
+    ...style,
+    desktop: getFrontLayoutTemplate(style.desktopId).desktop,
+    mobileDock: style.dock ? MinimalDock : undefined,
+  }
 }

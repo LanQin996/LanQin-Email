@@ -128,7 +128,7 @@ func TestThemePackageManifestStrictFields(t *testing.T) {
 	for label, pair := range map[string][2]string{
 		"reserved ID":                {"example-theme", "workbench"},
 		"invalid ID":                 {"example-theme", "e/evil"},
-		"unsupported version":        {`"apiVersion":1`, `"apiVersion":2`},
+		"unsupported version":        {`"apiVersion":1`, `"apiVersion":3`},
 		"name control":               {"示例主题", `\u202e示例主题`},
 		"bad version":                {"1.2.3", "1.2.3-02"},
 		"version injection":          {"1.2.3", "1.2.3;"},
@@ -158,6 +158,39 @@ func TestThemePackageManifestStrictFields(t *testing.T) {
 				t.Fatal("accepted invalid manifest")
 			}
 		})
+	}
+}
+
+func TestThemePackageVariants(t *testing.T) {
+	const options = `{"navigation":"rail","messageList":"cards","avatars":"none","density":"compact","mobileNavigation":"header"}`
+	v2 := strings.Replace(themeTestManifest, `"apiVersion":1`, `"apiVersion":2`, 1)
+	body := strings.Replace(v2, `"dark":{}`, `"dark":{},"variants":`+options, 1)
+	pack, err := decodeThemePackageManifest([]byte(body))
+	if err != nil || pack.APIVersion != 2 || len(pack.Surfaces["front"].Variants) != 5 {
+		t.Fatalf("valid v2 theme: %#v, %v", pack, err)
+	}
+	for _, bad := range []string{
+		strings.Replace(body, `"apiVersion":2`, `"apiVersion":1`, 1),
+		strings.Replace(body, `"front"`, `"admin"`, 1),
+		strings.Replace(body, `"variants"`, `"Variants"`, 1),
+		strings.Replace(body, `"variants"`, `"extra":{},"variants"`, 1),
+		strings.Replace(body, options, `null`, 1),
+		strings.Replace(body, options, `{"density":"compact","density":"comfortable"}`, 1),
+		strings.Replace(body, options, `{"navigation":"custom"}`, 1),
+		strings.Replace(body, options, `{"avatars":true}`, 1),
+		strings.Replace(body, options, `{"css":"display:none"}`, 1),
+	} {
+		if _, err := decodeThemePackageManifest([]byte(bad)); err == nil {
+			t.Fatalf("accepted invalid v2 fixture: %s", bad)
+		}
+	}
+	appearance := pack.Surfaces["front"]
+	if validStoredThemePackageAppearance("admin", appearance) {
+		t.Fatal("front variants leaked into admin")
+	}
+	appearance.Variants["navigation"] = "unknown"
+	if validStoredThemePackageAppearance("front", appearance) {
+		t.Fatal("invalid stored variant accepted")
 	}
 }
 

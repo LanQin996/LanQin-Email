@@ -5,6 +5,7 @@ import { api, type ThemePackageAppearance } from "@/lib/api"
 import { activeAdminLayoutKey, publicLayoutKey, TemplateLayoutContext } from "@/lib/template-layout"
 import { CLASSIC_LAYOUT, resolveLayout, type LayoutSurface } from "@/themes/layouts/catalog"
 import { normalizeThemePackage, runtimeThemeCSS } from "@/themes/runtime-package"
+import { resolveFrontTemplate } from "@/themes/layouts/front/registry"
 
 type LayoutSnapshot = { id: string; themePackage?: ThemePackageAppearance }
 const classicSnapshot: LayoutSnapshot = { id: CLASSIC_LAYOUT }
@@ -86,6 +87,15 @@ function TemplateLayoutSession({
 
   const active = forceClassic ? classicSnapshot : snapshot
   const activePackage = active?.themePackage
+  const context = React.useMemo(() => {
+    if (!active) return null
+    return {
+      surface,
+      id: active.id,
+      front:
+        surface === "front" ? resolveFrontTemplate(active.id, activePackage?.variants) : undefined,
+    }
+  }, [active, activePackage, surface])
   React.useLayoutEffect(() => {
     if (!activePackage) return
     const style = document.createElement("style")
@@ -100,9 +110,5 @@ function TemplateLayoutSession({
   if (active === undefined) {
     return <div className="min-h-svh bg-background" aria-hidden="true" />
   }
-  return (
-    <TemplateLayoutContext.Provider value={{ surface, id: active.id }}>
-      {children}
-    </TemplateLayoutContext.Provider>
-  )
+  return <TemplateLayoutContext.Provider value={context}>{children}</TemplateLayoutContext.Provider>
 }

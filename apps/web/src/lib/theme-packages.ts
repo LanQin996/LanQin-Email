@@ -9,7 +9,7 @@ export type ThemePackage = {
   id: string
   name: string
   version: string
-  apiVersion: 1
+  apiVersion: 1 | 2
   surfaces: Partial<Record<LayoutSurface, ThemePackageAppearance>>
   source?: string
   release?: string

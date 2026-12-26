@@ -197,7 +197,12 @@ func assertThemePackageDatabaseContract(t *testing.T, a *App) {
 	change(func(c *themePackageCatalog) error {
 		return c.install(makeRev("2.0.0", "1rem"), "https://github.com/nonmatching/theme")
 	}, errThemePackageBadReplacement)
-	change(func(c *themePackageCatalog) error { return c.install(makeRev("2.0.0", "1rem"), source) }, nil)
+	v2 := makeRev("2.0.0", "1rem")
+	v2.APIVersion = 2
+	front := v2.Surfaces["front"]
+	front.Variants = map[string]string{"navigation": "rail", "density": "compact"}
+	v2.Surfaces["front"] = front
+	change(func(c *themePackageCatalog) error { return c.install(v2, source) }, nil)
 	change(func(c *themePackageCatalog) error { return c.activate("front", id, "1.0.0") }, errThemePackagePreviewChanged)
 	change(func(c *themePackageCatalog) error { return c.activate("admin", id, "2.0.0") }, errThemePackageSurface)
 	change(func(c *themePackageCatalog) error { return c.install(makeRev("1.0.0", "1.2rem"), source) }, errThemePackageExistingVersion)
@@ -217,6 +222,13 @@ func assertThemePackageDatabaseContract(t *testing.T, a *App) {
 		live := a.readActiveThemePackage(ctx, "front")
 		if !found || state.response().ActiveVersions.Front != active || live == nil || live.Light["radius"] != radius {
 			t.Fatalf("catalog revision mismatch: %#v, live=%#v", state.response(), live)
+		}
+		if active == "2.0.0" {
+			if live.Variants["navigation"] != "rail" || live.Variants["density"] != "compact" {
+				t.Fatalf("lost v2 variants: %v", live.Variants)
+			}
+		} else if len(live.Variants) != 0 {
+			t.Fatalf("v2 variants leaked into pinned v1: %v", live.Variants)
 		}
 	}
 	check(ctx, "3.0.0", "2.0.0", "1.0.0", "0.5rem")

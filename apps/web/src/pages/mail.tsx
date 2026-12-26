@@ -1,7 +1,8 @@
 import { LayoutBoundary } from "@/components/layout-boundary"
-import { useTemplateLayout } from "@/lib/template-layout"
+import { useFrontTemplate } from "@/lib/template-layout"
+import { messageRowStyles } from "@/themes/front-variants"
 import type { FrontDesktopSlots } from "@/themes/layouts/front/front-layout"
-import { frontTemplateLayouts, getFrontLayoutTemplate } from "@/themes/layouts/front/registry"
+import { frontTemplateLayouts } from "@/themes/layouts/front/registry"
 import { SenderAvatar } from "@/themes/layouts/front/minimal"
 import {
   uiMessage,
@@ -369,16 +370,11 @@ export function MailPage() {
   const [language] = useLanguage()
   const [displayMode] = useDisplayMode()
   const isMobile = useIsMobile()
-  const layoutId = useTemplateLayout("front")
-  const template = getFrontLayoutTemplate(layoutId)
-  const {
-    desktop: DesktopLayout,
-    reader: ReaderLayout,
-    mobileDock: MobileDock,
-    iconNavigation,
-  } = template
+  const template = useFrontTemplate()
+  const { desktop: DesktopLayout, reader: ReaderLayout, mobileDock: MobileDock } = template
+  const iconNavigation = isMobile ? template.dock : template.iconNavigation
   const { desktop: ClassicDesktop, reader: ClassicReader } = frontTemplateLayouts.classic
-  const customLayout = template.id !== "classic"
+  const customLayout = template.desktopId !== "classic"
   const sidebarCollapsed = !isMobile && classicSidebarCollapsed
   React.useEffect(() => {
     if (isMobile || customLayout) setSidebarCollapsed(false)
@@ -2656,7 +2652,7 @@ export function MailPage() {
       canDownloadAttachments={canDownloadAttachments}
       language={language}
     />
-  ) : customLayout ? (
+  ) : template.id !== "classic" ? (
     <LayoutBoundary
       layoutId={template.id}
       fallback={<ClassicReader list={desktopMessageList} reader={desktopMessageReader} />}
@@ -2877,7 +2873,10 @@ export function MailPage() {
             )}
           </div>
         ) : customLayout ? (
-          <LayoutBoundary layoutId={template.id} fallback={<ClassicDesktop {...desktopSlots} />}>
+          <LayoutBoundary
+            layoutId={template.desktopId}
+            fallback={<ClassicDesktop {...desktopSlots} />}
+          >
             <DesktopLayout {...desktopSlots} />
           </LayoutBoundary>
         ) : (
@@ -5129,7 +5128,7 @@ function CompactMessageRow({
   canOrganize: boolean
 }) {
   useUiLanguage()
-  const avatars = getFrontLayoutTemplate(useTemplateLayout("front")).senderAvatars
+  const style = useFrontTemplate()
 
   const visibleLabels = (message.labels || []).slice(0, 2)
   const hiddenLabelCount = Math.max((message.labels?.length || 0) - visibleLabels.length, 0)
@@ -5140,6 +5139,7 @@ function CompactMessageRow({
       onContextMenu={onContextMenu}
       className={cn(
         "cursor-pointer border-b px-3 py-3 text-sm transition-colors hover:bg-accent/50 sm:grid sm:items-center sm:gap-2 sm:px-4 sm:py-2",
+        messageRowStyles(style, true),
         canOrganize
           ? "sm:grid-cols-[32px_28px_minmax(140px,220px)_minmax(0,1fr)_104px_36px]"
           : "sm:grid-cols-[28px_minmax(140px,220px)_minmax(0,1fr)_104px]",
@@ -5157,7 +5157,7 @@ function CompactMessageRow({
             className="mt-0.5 shrink-0 sm:mt-0"
           />
         )}
-        {avatars ? (
+        {style.senderAvatars ? (
           <SenderAvatar name={senderName} unread={!message.isRead} />
         ) : message.isRead ? (
           <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground/70 sm:mt-0" />
@@ -5232,7 +5232,12 @@ function CompactMessageRow({
               <Paperclip className="h-3 w-3 shrink-0 text-muted-foreground" />
             )}
           </div>
-          <div className="mt-1 line-clamp-2 break-words text-xs text-muted-foreground sm:hidden">
+          <div
+            className={cn(
+              "mt-1 line-clamp-2 break-words text-xs text-muted-foreground sm:hidden",
+              style.density === "compact" && "line-clamp-1"
+            )}
+          >
             {message.snippet}
           </div>
         </div>
@@ -5741,7 +5746,7 @@ function MessageRow({
   canOrganize: boolean
 }) {
   useUiLanguage()
-  const avatars = getFrontLayoutTemplate(useTemplateLayout("front")).senderAvatars
+  const style = useFrontTemplate()
 
   const visibleLabels = (message.labels || []).slice(0, 2)
   const hiddenLabelCount = Math.max((message.labels?.length || 0) - visibleLabels.length, 0)
@@ -5752,7 +5757,7 @@ function MessageRow({
       onContextMenu={onContextMenu}
       className={cn(
         "cursor-pointer border-b p-4 transition-colors hover:bg-accent/50",
-        avatars && "mx-2 my-1 rounded-lg border-b-0 px-3 py-3",
+        messageRowStyles(style, false),
         active && "bg-accent",
         !message.isRead && "font-semibold"
       )}
@@ -5767,7 +5772,7 @@ function MessageRow({
             className="mt-0.5 shrink-0"
           />
         )}
-        {avatars && <SenderAvatar name={senderName} unread={!message.isRead} />}
+        {style.senderAvatars && <SenderAvatar name={senderName} unread={!message.isRead} />}
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between gap-2">
             <div className="min-w-0 truncate text-sm" title={senderTitle(message)}>
@@ -5822,7 +5827,12 @@ function MessageRow({
               <Paperclip className="h-3 w-3 shrink-0 text-muted-foreground" />
             )}
           </div>
-          <div className="line-clamp-2 break-words text-xs text-muted-foreground">
+          <div
+            className={cn(
+              "line-clamp-2 break-words text-xs text-muted-foreground",
+              style.density === "compact" && "line-clamp-1"
+            )}
+          >
             {message.snippet}
           </div>
         </div>

@@ -33,9 +33,10 @@ type themePackage struct {
 }
 
 type themePackageAppearance struct {
-	Layout string            `json:"layout"`
-	Light  map[string]string `json:"light"`
-	Dark   map[string]string `json:"dark"`
+	Layout   string            `json:"layout"`
+	Light    map[string]string `json:"light"`
+	Dark     map[string]string `json:"dark"`
+	Variants map[string]string `json:"variants,omitempty"`
 }
 
 var (
@@ -122,7 +123,7 @@ func decodeThemePackageManifest(contents []byte) (themePackage, error) {
 	if json.Unmarshal(fields["version"], &p.Version) != nil || !validThemePackageVersion(p.Version) {
 		return themePackage{}, errors.New("theme version must use semantic versioning")
 	}
-	if json.Unmarshal(fields["apiVersion"], &p.APIVersion) != nil || p.APIVersion != 1 {
+	if json.Unmarshal(fields["apiVersion"], &p.APIVersion) != nil || (p.APIVersion != 1 && p.APIVersion != 2) {
 		return themePackage{}, errors.New("unsupported theme API version")
 	}
 	surfaces, err := readThemePackageObject(fields["surfaces"])
@@ -135,10 +136,28 @@ func decodeThemePackageManifest(contents []byte) (themePackage, error) {
 			return themePackage{}, errors.New("unsupported theme surface")
 		}
 		appearance, err := readThemePackageObject(raw)
+		var a themePackageAppearance
+		if rawVariants, ok := appearance["variants"]; ok {
+			if p.APIVersion != 2 || surface != themePackageFront {
+				return themePackage{}, errors.New("variants require a v2 front appearance")
+			}
+			fields, err := readThemePackageObject(rawVariants)
+			if err != nil {
+				return themePackage{}, errors.New("variants must be an object")
+			}
+			a.Variants = make(map[string]string, len(fields))
+			for key, rawValue := range fields {
+				var value string
+				if json.Unmarshal(rawValue, &value) != nil || !validFrontVariant(key, value) {
+					return themePackage{}, errors.New("invalid front variant")
+				}
+				a.Variants[key] = value
+			}
+			delete(appearance, "variants")
+		}
 		if err != nil || len(appearance) != 3 {
 			return themePackage{}, errors.New("theme appearance must contain layout, light and dark")
 		}
-		var a themePackageAppearance
 		if json.Unmarshal(appearance["layout"], &a.Layout) != nil || !validThemePackageLayout(surface, a.Layout) {
 			return themePackage{}, errors.New("unsupported theme layout")
 		}
@@ -152,6 +171,25 @@ func decodeThemePackageManifest(contents []byte) (themePackage, error) {
 		p.Surfaces[surface] = a
 	}
 	return p, nil
+}
+
+// Keep in sync with apps/web/src/themes/front-variants.ts. These are names
+// of built-in components and styles, not arbitrary class names.
+func validFrontVariant(key, value string) bool {
+	switch key {
+	case "navigation":
+		return value == "sidebar" || value == "top" || value == "rail"
+	case "messageList":
+		return value == "divided" || value == "cards"
+	case "avatars":
+		return value == "initials" || value == "none"
+	case "density":
+		return value == "comfortable" || value == "compact"
+	case "mobileNavigation":
+		return value == "header" || value == "dock"
+	default:
+		return false
+	}
 }
 
 func validThemePackageLayout(surface, layout string) bool {
