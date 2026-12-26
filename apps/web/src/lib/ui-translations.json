@@ -43,6 +43,7 @@
   },
   "主题管理": { "zh-TW": "主題管理", "en": "Theme management" },
   "主题中心": { "zh-TW": "主題中心", "en": "Theme center" },
+  "极简收件箱": { "zh-TW": "極簡收件匣", "en": "Minimal inbox" },
   "主题包管理": { "zh-TW": "主題套件管理", "en": "Theme packages" },
   "默认模板：{0}": { "zh-TW": "預設版型：{0}", "en": "Default layout: {0}" },
   "保存默认模板": { "zh-TW": "儲存預設版型", "en": "Save default layout" },

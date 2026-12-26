@@ -634,7 +634,7 @@ export type PublicDomain = { id: string; name: string }
 export type UIThemeSettings = { themeId: string }
 export type UILayoutSettings = { frontLayoutId: string; adminLayoutId: string }
 export type ThemePackageAppearance = {
-  layout: "classic" | "workbench"
+  layout: "classic" | "workbench" | "minimal"
   light: Record<string, string>
   dark: Record<string, string>
 }

@@ -1,10 +1,18 @@
 import type { ThemePackageAppearance } from "../lib/api-types"
 import { readThemeTokens } from "./contract"
 
-export function normalizeThemePackage(value: unknown): ThemePackageAppearance | undefined {
+export function normalizeThemePackage(
+  value: unknown,
+  surface: "front" | "admin"
+): ThemePackageAppearance | undefined {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
   const { layout, light, dark } = value as Partial<ThemePackageAppearance>
-  if (layout !== "classic" && layout !== "workbench") return undefined
+  if (
+    layout !== "classic" &&
+    layout !== "workbench" &&
+    !(surface === "front" && layout === "minimal")
+  )
+    return undefined
   try {
     return { layout, light: readThemeTokens(light, "light"), dark: readThemeTokens(dark, "dark") }
   } catch {

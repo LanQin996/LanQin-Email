@@ -1,10 +1,11 @@
 import { CLASSIC_LAYOUT, isLayoutManifest, resolveLayoutFrom, type LayoutSurface } from "./manifest"
 import workbench from "./packs/workbench/theme.json"
+import minimal from "./packs/minimal/theme.json"
 import classic from "./packs/classic/theme.json"
 
 export { CLASSIC_LAYOUT, type LayoutSurface } from "./manifest"
 
-const entries: unknown[] = [classic, workbench]
+const entries: unknown[] = [classic, workbench, minimal]
 const customEntries = entries.slice(1).filter(isLayoutManifest)
 export const layoutCatalog = [
   {

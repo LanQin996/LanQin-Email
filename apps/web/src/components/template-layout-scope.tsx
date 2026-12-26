@@ -60,7 +60,7 @@ function TemplateLayoutSession({
   const adminLayoutId = admin.data?.adminLayoutId
   const data = current.data?.themePackage
   const availableLayout = React.useMemo(() => {
-    const themePackage = normalizeThemePackage(data)
+    const themePackage = normalizeThemePackage(data, surface)
     return {
       id: resolveLayout(
         themePackage?.layout ?? (surface === "front" ? frontLayoutId : adminLayoutId),

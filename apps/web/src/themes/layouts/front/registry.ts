@@ -1,4 +1,5 @@
 import type { ComponentType } from "react"
+import { MinimalDesktop, MinimalReader, MinimalDock, MinimalAuth, type DockSlots } from "./minimal"
 import {
   ClassicFrontDesktop,
   ClassicFrontReader,
@@ -14,10 +15,22 @@ export type FrontLayoutTemplate = {
   id: string
   desktop: ComponentType<FrontDesktopSlots>
   reader: ComponentType<FrontReaderSlots>
+  mobileDock?: ComponentType<DockSlots>
+  iconNavigation?: boolean
+  senderAvatars?: boolean
   auth?: ComponentType<FrontAuthSlots & { layoutId: string }>
 }
 
 export const frontTemplateLayouts = {
+  minimal: {
+    id: "minimal",
+    desktop: MinimalDesktop,
+    reader: MinimalReader,
+    mobileDock: MinimalDock,
+    iconNavigation: true,
+    senderAvatars: true,
+    auth: MinimalAuth,
+  },
   classic: {
     id: "classic",
     desktop: ClassicFrontDesktop,

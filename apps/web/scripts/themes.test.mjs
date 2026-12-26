@@ -89,6 +89,12 @@ function luminance(color) {
   return 0.2126 * f(0) + 0.7152 * f(8) + 0.0722 * f(4)
 }
 
+function contrast(background, foreground) {
+  const a = luminance(background)
+  const b = luminance(foreground)
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
 test("Paper text pairs meet 4.5:1 contrast on key surfaces", () => {
   const css = postcss.parse(
     readFileSync(new URL("../src/themes/classic/styles.css", import.meta.url), "utf8")
@@ -117,9 +123,7 @@ test("Paper text pairs meet 4.5:1 contrast on key surfaces", () => {
   }
   for (const [label, tokens] of Object.entries(palettes)) {
     for (const [surface, text] of pairs) {
-      const a = luminance(tokens[surface])
-      const b = luminance(tokens[text])
-      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      const ratio = contrast(tokens[surface], tokens[text])
       assert.ok(ratio >= 4.5, `${label} ${surface}/${text} contrast is ${ratio.toFixed(2)}:1`)
     }
   }
@@ -144,12 +148,15 @@ test("layout pack manifests validate independently for each area", async () => {
   }
   const classic = readPack("classic")
   const workbench = readPack("workbench")
+  const minimal = readPack("minimal")
   const fixture = { ...workbench, id: "mail-only", surfaces: ["front"] }
   assert.ok(isLayoutManifest(fixture))
   assert.ok(!isLayoutManifest({ ...workbench, apiVersion: 2 }))
   assert.ok(!isLayoutManifest({ ...workbench, id: " invalid\n" }))
   assert.ok(!isLayoutManifest({ ...workbench, surfaces: ["front", "front"] }))
-  const layouts = [classic, workbench, fixture]
+  const layouts = [classic, workbench, minimal, fixture]
+  assert.equal(resolveLayoutFrom(layouts, "minimal", "front"), "minimal")
+  assert.equal(resolveLayoutFrom(layouts, "minimal", "admin"), "classic")
   assert.equal(resolveLayoutFrom(layouts, "workbench", "admin"), "workbench")
   assert.equal(resolveLayoutFrom(layouts, "mail-only", "front"), "mail-only")
   assert.equal(resolveLayoutFrom(layouts, "mail-only", "admin"), "classic")
@@ -157,17 +164,35 @@ test("layout pack manifests validate independently for each area", async () => {
 })
 
 
+test("minimal example is front-only and uses validated light and dark tokens", () => {
+  const source = new URL("../examples/minimal-inbox/theme.json", import.meta.url)
+  const raw = readFileSync(source, "utf8")
+  assertUniqueJSONProperties(raw, source.pathname)
+  const { surfaces } = JSON.parse(raw)
+  assert.deepEqual(Object.keys(surfaces), ["front"])
+  assert.equal(surfaces.front.layout, "minimal")
+  assert.deepEqual(normalizeThemePackage(surfaces.front, "front"), surfaces.front)
+  assert.equal(normalizeThemePackage(surfaces.front, "admin"), undefined)
+  for (const mode of ["light", "dark"]) {
+    const values = surfaces.front[mode]
+    for (const token of ["background", "card", "primary", "accent", "muted"]) {
+      const fg = token === "background" ? "foreground" : token + "-foreground"
+      assert.ok(contrast(values[token], values[fg]) >= 4.5, mode + " " + token)
+    }
+  }
+})
+
 test("runtime package CSS uses only scoped allowlisted tokens from the selected appearance", () => {
   const front = normalizeThemePackage({
     layout: "workbench",
     light: { background: "40 26% 96%", radius: "0.65rem" },
     dark: { background: "28 17% 12%" },
-  })
+  }, "front")
   const admin = normalizeThemePackage({
     layout: "classic",
     light: { background: "45 15% 97%" },
     dark: {},
-  })
+  }, "admin")
   assert.equal(front.layout, "workbench")
   assert.equal(admin.layout, "classic")
   const frontCSS = postcss.parse(runtimeThemeCSS(front)).nodes

@@ -1,6 +1,6 @@
 import * as React from "react"
 import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
-import { LayoutPanelTop, PanelLeft } from "lucide-react"
+import { Columns2, LayoutPanelTop, PanelLeft } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -143,7 +143,11 @@ export function LayoutSettingsCard({
                     {saved !== fallback && (
                       <p role="status">{uiText("当前主题未安装，已回退到经典主题")}</p>
                     )}
-                    <div role="group" aria-labelledby={key} className="grid grid-cols-2 gap-2">
+                    <div
+                      role="group"
+                      aria-labelledby={key}
+                      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-2"
+                    >
                       {options.map((item) => (
                         <Button
                           key={item.id}
@@ -159,6 +163,8 @@ export function LayoutSettingsCard({
                         >
                           {item.id === CLASSIC_LAYOUT ? (
                             <PanelLeft aria-hidden />
+                          ) : item.id === "minimal" ? (
+                            <Columns2 aria-hidden />
                           ) : (
                             <LayoutPanelTop aria-hidden />
                           )}

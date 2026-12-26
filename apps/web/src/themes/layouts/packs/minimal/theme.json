@@ -1,0 +1,7 @@
+{
+  "apiVersion": 1,
+  "id": "minimal",
+  "name": "极简收件箱",
+  "author": "LanQin Email",
+  "surfaces": ["front"]
+}

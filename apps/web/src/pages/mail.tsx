@@ -2,6 +2,7 @@ import { LayoutBoundary } from "@/components/layout-boundary"
 import { useTemplateLayout } from "@/lib/template-layout"
 import type { FrontDesktopSlots } from "@/themes/layouts/front/front-layout"
 import { frontTemplateLayouts, getFrontLayoutTemplate } from "@/themes/layouts/front/registry"
+import { SenderAvatar } from "@/themes/layouts/front/minimal"
 import {
   uiMessage,
   type UiText,
@@ -370,7 +371,12 @@ export function MailPage() {
   const isMobile = useIsMobile()
   const layoutId = useTemplateLayout("front")
   const template = getFrontLayoutTemplate(layoutId)
-  const { desktop: DesktopLayout, reader: ReaderLayout } = template
+  const {
+    desktop: DesktopLayout,
+    reader: ReaderLayout,
+    mobileDock: MobileDock,
+    iconNavigation,
+  } = template
   const { desktop: ClassicDesktop, reader: ClassicReader } = frontTemplateLayouts.classic
   const customLayout = template.id !== "classic"
   const sidebarCollapsed = !isMobile && classicSidebarCollapsed
@@ -2214,7 +2220,13 @@ export function MailPage() {
     )
   }
   const primaryNavigation = (
-    <nav className="flex min-w-0 gap-1 overflow-x-auto" aria-label={uiText("邮件夹")}>
+    <nav
+      className={cn(
+        "flex min-w-0 gap-1",
+        iconNavigation ? (isMobile ? "flex-1 justify-around" : "flex-col gap-3") : "overflow-x-auto"
+      )}
+      aria-label={uiText("邮件夹")}
+    >
       {frontPrimaryFolders.map((name) => {
         const item = mailMenuItems
           .filter(isPrimaryMailFolder)
@@ -2226,15 +2238,26 @@ export function MailPage() {
             key={item.key}
             type="button"
             variant={active ? "secondary" : "ghost"}
-            size="sm"
-            className="shrink-0 whitespace-nowrap"
+            size={iconNavigation ? "icon" : "sm"}
+            title={iconNavigation ? uiText(item.label) : undefined}
+            className={cn(
+              "shrink-0 whitespace-nowrap",
+              iconNavigation && "relative size-10 rounded-full"
+            )}
             aria-pressed={active}
             onClick={() => activateSidebarItem(item)}
           >
             {item.icon}
-            {uiText(item.label)}
+            <span className={iconNavigation ? "sr-only" : undefined}>{uiText(item.label)}</span>
             {item.count > 0 && (
-              <Badge variant="outline" className="px-1.5">
+              <Badge
+                variant="outline"
+                className={
+                  iconNavigation
+                    ? "absolute -right-1 -top-1 bg-background px-1 text-[10px]"
+                    : "px-1.5"
+                }
+              >
                 {uiText("{0}", [item.count])}
               </Badge>
             )}
@@ -2251,7 +2274,7 @@ export function MailPage() {
         {composeControl(sidebarCollapsed, "mt-2 w-full")}
       </SidebarHeader>
       {navigationContent()}
-      {!isMobile && (
+      {!isMobile && !iconNavigation && (
         <div className={cn("mt-auto border-t p-2", sidebarCollapsed ? "flex justify-center" : "")}>
           <Button
             type="button"
@@ -2724,14 +2747,38 @@ export function MailPage() {
       />
     </div>
   )
+
+  const mobileMenu = (
+    <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+      <SheetTrigger asChild>
+        <Button size="icon" variant="ghost" aria-label={uiText("打开导航")}>
+          <PanelLeftOpen className="h-4 w-4" />
+        </Button>
+      </SheetTrigger>
+      <SheetContent
+        side="left"
+        className="w-[86vw] max-w-80 p-0 [&>button]:hidden"
+        aria-describedby={undefined}
+      >
+        <SheetTitle className="sr-only">{uiText("邮箱导航")}</SheetTitle>
+        <div className="h-svh">{sidebarContent}</div>
+      </SheetContent>
+    </Sheet>
+  )
   const desktopSlots: FrontDesktopSlots = {
     sidebar: sidebarContent,
     navigation: navigationContent(true),
+    navigationMenu: mobileMenu,
+    quickCompose: iconNavigation
+      ? composeControl(true, "size-10 shrink-0 rounded-full")
+      : undefined,
     identity: (
       <>
-        <div className="w-44 min-w-0">{accountControl(false)}</div>
-        {mailboxControl(false, "max-w-[13rem]")}
-        {composeControl(false)}
+        <div className={iconNavigation ? "w-56 min-w-0" : "w-44 min-w-0"}>
+          {accountControl(false)}
+        </div>
+        {mailboxControl(false, iconNavigation ? "max-w-[17rem]" : "max-w-[13rem]")}
+        {!iconNavigation && composeControl(false)}
       </>
     ),
     primaryNavigation,
@@ -2749,21 +2796,7 @@ export function MailPage() {
           <div className="flex h-full min-h-0 flex-col" data-front-slot="mobile">
             {!selectedId && (
               <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
-                <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
-                  <SheetTrigger asChild>
-                    <Button size="icon" variant="ghost" aria-label={uiText("打开导航")}>
-                      <PanelLeftOpen className="h-4 w-4" />
-                    </Button>
-                  </SheetTrigger>
-                  <SheetContent
-                    side="left"
-                    className="w-[86vw] max-w-80 p-0 [&>button]:hidden"
-                    aria-describedby={undefined}
-                  >
-                    <SheetTitle className="sr-only">{uiText("邮箱导航")}</SheetTitle>
-                    <div className="h-svh">{sidebarContent}</div>
-                  </SheetContent>
-                </Sheet>
+                {!MobileDock && mobileMenu}
                 <Button
                   size="icon"
                   variant="ghost"
@@ -2779,7 +2812,12 @@ export function MailPage() {
                     className={cn("h-4 w-4", (refreshing || autoRefreshing) && "animate-spin")}
                   />
                 </Button>
-                <div className="min-w-0 flex-1 text-sm font-semibold">
+                <div
+                  className={cn(
+                    "min-w-0 flex-1 text-sm font-semibold",
+                    MobileDock && mailView !== "sendQueue" && mailView !== "scheduled" && "sr-only"
+                  )}
+                >
                   {mailView === "label" && selectedLabel ? (
                     <Badge variant="outline" className="gap-1.5 rounded-md font-normal">
                       <span
@@ -2794,7 +2832,7 @@ export function MailPage() {
                     viewTitle
                   )}
                 </div>
-                {canSendSelectedMailbox && (
+                {!MobileDock && canSendSelectedMailbox && (
                   <Button
                     type="button"
                     size="icon"
@@ -2806,7 +2844,12 @@ export function MailPage() {
                   </Button>
                 )}
                 {mailView !== "sendQueue" && (
-                  <div className="relative basis-full">
+                  <div
+                    className={cn(
+                      "relative",
+                      MobileDock && mailView !== "scheduled" ? "min-w-0 flex-1" : "basis-full"
+                    )}
+                  >
                     <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
                       value={query}
@@ -2825,6 +2868,13 @@ export function MailPage() {
               </header>
             )}
             <section className="flex min-h-0 flex-1 flex-col">{contentView}</section>
+            {MobileDock && !selectedId && (
+              <MobileDock
+                menu={mobileMenu}
+                folders={primaryNavigation}
+                compose={desktopSlots.quickCompose}
+              />
+            )}
           </div>
         ) : customLayout ? (
           <LayoutBoundary layoutId={template.id} fallback={<ClassicDesktop {...desktopSlots} />}>
@@ -5079,6 +5129,7 @@ function CompactMessageRow({
   canOrganize: boolean
 }) {
   useUiLanguage()
+  const avatars = getFrontLayoutTemplate(useTemplateLayout("front")).senderAvatars
 
   const visibleLabels = (message.labels || []).slice(0, 2)
   const hiddenLabelCount = Math.max((message.labels?.length || 0) - visibleLabels.length, 0)
@@ -5106,7 +5157,9 @@ function CompactMessageRow({
             className="mt-0.5 shrink-0 sm:mt-0"
           />
         )}
-        {message.isRead ? (
+        {avatars ? (
+          <SenderAvatar name={senderName} unread={!message.isRead} />
+        ) : message.isRead ? (
           <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground/70 sm:mt-0" />
         ) : (
           <Mail className="mt-0.5 h-4 w-4 shrink-0 fill-yellow-200 text-yellow-500 sm:mt-0" />
@@ -5688,6 +5741,7 @@ function MessageRow({
   canOrganize: boolean
 }) {
   useUiLanguage()
+  const avatars = getFrontLayoutTemplate(useTemplateLayout("front")).senderAvatars
 
   const visibleLabels = (message.labels || []).slice(0, 2)
   const hiddenLabelCount = Math.max((message.labels?.length || 0) - visibleLabels.length, 0)
@@ -5698,6 +5752,7 @@ function MessageRow({
       onContextMenu={onContextMenu}
       className={cn(
         "cursor-pointer border-b p-4 transition-colors hover:bg-accent/50",
+        avatars && "mx-2 my-1 rounded-lg border-b-0 px-3 py-3",
         active && "bg-accent",
         !message.isRead && "font-semibold"
       )}
@@ -5712,6 +5767,7 @@ function MessageRow({
             className="mt-0.5 shrink-0"
           />
         )}
+        {avatars && <SenderAvatar name={senderName} unread={!message.isRead} />}
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between gap-2">
             <div className="min-w-0 truncate text-sm" title={senderTitle(message)}>

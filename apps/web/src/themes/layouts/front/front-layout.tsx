@@ -13,6 +13,8 @@ export type FrontDesktopSlots = {
   /** Account and mailbox controls for the Workbench top bar. */
   identity?: ReactNode
   primaryNavigation?: ReactNode
+  quickCompose?: ReactNode
+  navigationMenu?: ReactNode
   /** Existing actions and search, independent of layout. */
   toolbar: ReactNode
   search?: ReactNode

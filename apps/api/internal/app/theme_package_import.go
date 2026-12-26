@@ -139,7 +139,7 @@ func decodeThemePackageManifest(contents []byte) (themePackage, error) {
 			return themePackage{}, errors.New("theme appearance must contain layout, light and dark")
 		}
 		var a themePackageAppearance
-		if json.Unmarshal(appearance["layout"], &a.Layout) != nil || (a.Layout != "classic" && a.Layout != "workbench") {
+		if json.Unmarshal(appearance["layout"], &a.Layout) != nil || !validThemePackageLayout(surface, a.Layout) {
 			return themePackage{}, errors.New("unsupported theme layout")
 		}
 		a.Light, err = readThemePackageTokens(appearance["light"])
@@ -152,6 +152,11 @@ func decodeThemePackageManifest(contents []byte) (themePackage, error) {
 		p.Surfaces[surface] = a
 	}
 	return p, nil
+}
+
+func validThemePackageLayout(surface, layout string) bool {
+	return validThemePackageSurface(surface) && (layout == "classic" || layout == "workbench" ||
+		(surface == themePackageFront && layout == "minimal"))
 }
 
 func validThemePackageVersion(s string) bool {

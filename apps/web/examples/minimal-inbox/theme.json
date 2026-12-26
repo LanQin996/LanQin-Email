@@ -1,0 +1,39 @@
+{
+  "id": "quiet-desk",
+  "name": "Quiet Desk",
+  "apiVersion": 1,
+  "version": "1.0.0",
+  "surfaces": {
+    "front": {
+      "layout": "minimal",
+      "light": {
+        "background": "60 11% 98%",
+        "foreground": "145 9% 15%",
+        "primary": "155 18% 20%",
+        "primary-foreground": "60 12% 98%",
+        "muted": "120 7% 94%",
+        "muted-foreground": "148 8% 37%",
+        "accent": "134 12% 90%",
+        "accent-foreground": "145 9% 15%",
+        "border": "125 6% 88%",
+        "card": "0 0% 100%",
+        "card-foreground": "145 9% 15%",
+        "radius": "0.75rem"
+      },
+      "dark": {
+        "background": "150 6% 10%",
+        "foreground": "108 10% 93%",
+        "primary": "133 14% 84%",
+        "primary-foreground": "150 8% 12%",
+        "muted": "152 6% 18%",
+        "muted-foreground": "120 6% 70%",
+        "accent": "140 9% 23%",
+        "accent-foreground": "108 10% 93%",
+        "border": "143 6% 23%",
+        "card": "150 6% 12%",
+        "card-foreground": "108 10% 93%",
+        "radius": "0.75rem"
+      }
+    }
+  }
+}

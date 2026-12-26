@@ -9,7 +9,9 @@
 
 ## 制作并发布
 
-复制 [Linen Desk 示例](examples/theme-package/theme.json)。给你的包选一个唯一的小写 ID 和新的语义化版本；`classic`、`workbench` 和 `paper` 为保留 ID。根目录文件名必须为 `theme.json`，没有额外目录。只列出支持的 `front` 或 `admin` 区域，至少一个。每一侧选择内置布局 `classic` 或 `workbench`，并填写 `light` 和 `dark` 对象（可留空）。未设置的颜色继承站点默认配色。
+复制 [Linen Desk 示例](examples/theme-package/theme.json) 或 [Quiet Desk 极简示例](../apps/web/examples/minimal-inbox/theme.json)。给你的包选一个唯一的小写 ID 和新的语义化版本；`classic`、`workbench` 和 `paper` 为保留 ID。根目录文件名必须为 `theme.json`，没有额外目录。只列出支持的 `front` 或 `admin` 区域，至少一个。每一侧填写 `layout`、`light` 和 `dark`，未设置的颜色继承站点默认配色。
+
+前后台均可使用 `classic` 和 `workbench`。只有前台可指定 `"layout": "minimal"`。安装 Quiet Desk 前需更新到支持此布局的前端和 API，旧版 API 会拒绝该包。回退旧版应用前，先停用此包并恢复经典模板。
 
 颜色字段沿用 [配色主题契约](themes.md#可依赖的界面接口)，仅接收列出的 HSL 通道和圆角。压缩包上限 1 MiB，**只包含**一份清单；v1 不接受脚本、CSS、HTML、图片、字体或其他文件，不修改邮件正文、发信模板、权限或 API。若确实需要新的 React 布局，走[源码模板接口](layouts.md#开发主题)，经过代码审查再构建。
 

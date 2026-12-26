@@ -115,7 +115,7 @@ func (a *App) readActiveThemePackage(ctx context.Context, surface string) *theme
 	if err != nil {
 		return nil
 	}
-	if revision, ok := state.Active[surface]; ok && validStoredThemePackageAppearance(revision.Appearance) {
+	if revision, ok := state.Active[surface]; ok && validStoredThemePackageAppearance(surface, revision.Appearance) {
 		return &revision.Appearance
 	}
 	return nil
@@ -123,8 +123,8 @@ func (a *App) readActiveThemePackage(ctx context.Context, surface string) *theme
 
 // Imported data is validated before it can be stored. Fail closed at runtime
 // too if a manually restored or edited settings row contains unsafe tokens.
-func validStoredThemePackageAppearance(value themePackageAppearance) bool {
-	if value.Layout != "classic" && value.Layout != "workbench" {
+func validStoredThemePackageAppearance(surface string, value themePackageAppearance) bool {
+	if !validThemePackageLayout(surface, value.Layout) {
 		return false
 	}
 	for _, group := range []map[string]string{value.Light, value.Dark} {
@@ -238,7 +238,7 @@ func (state *themePackageCatalog) activate(surface, id, version string) error {
 		return errThemePackagePreviewChanged
 	}
 	appearance, ok := record.Current.Surfaces[surface]
-	if !ok || !validStoredThemePackageAppearance(appearance) {
+	if !ok || !validStoredThemePackageAppearance(surface, appearance) {
 		return errThemePackageSurface
 	}
 	state.Active[surface] = activeThemePackageRevision{ID: id, Version: record.Current.Version, Appearance: appearance}

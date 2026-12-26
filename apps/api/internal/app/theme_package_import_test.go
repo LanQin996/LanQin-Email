@@ -46,6 +46,24 @@ func writeTestThemeArchive(t *testing.T, name, data string, fileType byte, other
 	return append([]byte(nil), b.Bytes()...)
 }
 
+func TestMinimalThemePackageFrontOnly(t *testing.T) {
+	manifest := strings.Replace(themeTestManifest, "workbench", "minimal", 1)
+	archive := writeTestThemeArchive(t, "theme.json", manifest, tar.TypeReg, false)
+	pack, err := readThemePackage(bytes.NewReader(archive))
+	if err != nil {
+		t.Fatal(err)
+	}
+	appearance := pack.Surfaces[themePackageFront]
+	if appearance.Layout != "minimal" || !validStoredThemePackageAppearance(themePackageFront, appearance) ||
+		validStoredThemePackageAppearance(themePackageAdmin, appearance) {
+		t.Fatal("minimal layout should be accepted on the front only")
+	}
+	admin := strings.Replace(manifest, `"front"`, `"admin"`, 1)
+	if _, err := decodeThemePackageManifest([]byte(admin)); err == nil {
+		t.Fatal("admin package must not use the minimal layout")
+	}
+}
+
 func TestReadThemePackage(t *testing.T) {
 	valid := writeTestThemeArchive(t, "theme.json", themeTestManifest, tar.TypeReg, false)
 	result, err := readThemePackage(bytes.NewReader(valid))

@@ -1,6 +1,6 @@
 import * as React from "react"
 import type { ImperativePanelHandle } from "react-resizable-panels"
-import { Inbox, Mail, PanelLeft, PencilLine, Star } from "lucide-react"
+import { Archive, FileText, Inbox, Mail, PanelLeft, PencilLine, Send, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { SidebarProvider } from "@/components/ui/sidebar"
@@ -8,6 +8,7 @@ import { uiText } from "@/lib/language"
 import { getAdminLayoutTemplate } from "@/themes/layouts/admin/registry"
 import { FrontAuthLayout } from "@/themes/layouts/front/front-auth-layout"
 import { getFrontLayoutTemplate } from "@/themes/layouts/front/registry"
+import { SenderAvatar } from "@/themes/layouts/front/minimal"
 import type { LayoutSurface } from "@/themes/layouts/catalog"
 
 type Sample = { id: string; surface: LayoutSurface; page: string; mobile: boolean }
@@ -53,7 +54,13 @@ function Fields() {
 
 function FrontSample({ id, mobile, page }: Sample) {
   const ref = React.useRef<ImperativePanelHandle>(null)
-  const { desktop: Desktop, reader: Reader } = getFrontLayoutTemplate(id)
+  const {
+    desktop: Desktop,
+    reader: Reader,
+    mobileDock: MobileDock,
+    iconNavigation,
+    senderAvatars,
+  } = getFrontLayoutTemplate(id)
   const profile = page === "profile"
   const identity = (
     <>
@@ -80,6 +87,25 @@ function FrontSample({ id, mobile, page }: Sample) {
       {uiText(title)}
     </Button>
   ))
+  const shortcuts = (
+    <div className={mobile ? "flex flex-1 justify-around" : "flex flex-col gap-3"}>
+      {[Inbox, Send, FileText, Archive].map((Icon, i) => (
+        <Button
+          key={i}
+          variant={i ? "ghost" : "secondary"}
+          className="size-10 rounded-full"
+          size="icon"
+        >
+          <Icon />
+        </Button>
+      ))}
+    </div>
+  )
+  const quickCompose = (
+    <Button size="icon" className="size-10 rounded-full">
+      <PencilLine />
+    </Button>
+  )
   const navigation = (
     <div className="flex flex-col gap-2 p-3 text-sm">
       <div className="flex items-center gap-2 py-2">
@@ -102,14 +128,28 @@ function FrontSample({ id, mobile, page }: Sample) {
         {uiText("收件箱")}
       </div>
       {["例会时间确认", "本周进展", "项目计划", "示例邮件"].map((title, i) => (
-        <div key={title} className={i === 0 && !mobile ? "border-b bg-muted p-5" : "border-b p-5"}>
-          <div className="flex justify-between">
-            <strong>{["Alex", "Morgan", "Kai", "Sam"][i]}</strong>
-            <span className="text-xs text-muted-foreground">{10 - i}:30</span>
-          </div>
-          <div className="mt-2 font-medium">{uiText(title)}</div>
-          <div className="mt-1 truncate text-xs text-muted-foreground">
-            {uiText(i ? "示例邮件" : "下周的例会安排在周三上午十点。")}
+        <div
+          key={title}
+          className={
+            senderAvatars
+              ? `mx-2 my-1 flex gap-3 rounded-lg p-3 ${!i && !mobile ? "bg-accent" : ""}`
+              : i === 0 && !mobile
+                ? "border-b bg-muted p-5"
+                : "border-b p-5"
+          }
+        >
+          {senderAvatars && (
+            <SenderAvatar name={["Alex", "Morgan", "Kai", "Sam"][i]} unread={i < 2} />
+          )}
+          <div className="min-w-0 flex-1">
+            <div className="flex justify-between">
+              <strong>{["Alex", "Morgan", "Kai", "Sam"][i]}</strong>
+              <span className="text-xs text-muted-foreground">{10 - i}:30</span>
+            </div>
+            <div className="mt-2 font-medium">{uiText(title)}</div>
+            <div className="mt-1 truncate text-xs text-muted-foreground">
+              {uiText(i ? "示例邮件" : "下周的例会安排在周三上午十点。")}
+            </div>
           </div>
         </div>
       ))}
@@ -124,6 +164,15 @@ function FrontSample({ id, mobile, page }: Sample) {
       <p>{uiText("下周的例会安排在周三上午十点。")}</p>
     </div>
   )
+  if (mobile && MobileDock && !profile) {
+    return (
+      <div className="flex h-svh flex-col">
+        <div className="border-b p-3">{search}</div>
+        <div className="min-h-0 flex-1 overflow-hidden">{list}</div>
+        <MobileDock menu={<PanelLeft />} folders={shortcuts} compose={quickCompose} />
+      </div>
+    )
+  }
   if (mobile)
     return profile ? (
       details
@@ -145,7 +194,14 @@ function FrontSample({ id, mobile, page }: Sample) {
         sidebarPanelRef={ref}
         onSidebarToggle={() => {}}
         identity={identity}
-        primaryNavigation={profile ? undefined : <div className="flex gap-1">{primary}</div>}
+        primaryNavigation={
+          profile ? undefined : iconNavigation ? (
+            shortcuts
+          ) : (
+            <div className="flex gap-1">{primary}</div>
+          )
+        }
+        quickCompose={quickCompose}
         navigation={navigation}
         sidebar={
           <div className="flex h-full flex-col gap-2 bg-sidebar p-3 text-sm text-sidebar-foreground">
@@ -160,7 +216,13 @@ function FrontSample({ id, mobile, page }: Sample) {
           </div>
         }
         toolbar={
-          profile ? <strong>{uiText("个人中心")}</strong> : id === "classic" ? <Inbox /> : compose
+          profile ? (
+            <strong>{uiText("个人中心")}</strong>
+          ) : id === "classic" || iconNavigation ? (
+            <Inbox />
+          ) : (
+            compose
+          )
         }
         search={!profile && search}
         content={profile ? details : <Reader preview list={list} reader={reader} />}
