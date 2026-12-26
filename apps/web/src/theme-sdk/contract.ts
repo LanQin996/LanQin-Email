@@ -9,6 +9,14 @@ export type FrontDesktopSlots = {
   sidebar: ReactNode
   /** Account and mailbox controls for the Workbench top bar. */
   identity?: ReactNode
+  /** Independent host controls for themes that replace the combined sidebar. */
+  userMenu?: ReactNode
+  onToggleTheme?: () => void
+  mailboxSwitcher?: ReactNode
+  composeButton?: ReactNode
+  folderList?: ReactNode
+  externalAccounts?: ReactNode
+  labelList?: ReactNode
   primaryNavigation?: ReactNode
   quickCompose?: ReactNode
   navigationMenu?: ReactNode
@@ -26,6 +34,12 @@ export type FrontReaderSlots = {
   list: ReactNode
   reader: ReactNode
 }
+
+export type MessageDetailSlots = Readonly<{
+  body: ReactNode
+  attachments: ReactNode
+}>
+export type SenderAvatarProps = Readonly<{ name: string; unread: boolean }>
 
 export type FrontAuthSlots = {
   /** Site identity and existing language control. */
@@ -90,8 +104,9 @@ export type FrontComponents = {
   login: ComponentType<AuthProps>
   register: ComponentType<AuthProps>
   messageItem: ComponentType<MessageItemProps>
+  messageDetail?: ComponentType<MessageDetailSlots>
   mobileDock?: ComponentType<DockSlots>
-  senderAvatar?: ComponentType<{ name: string; unread: boolean }>
+  senderAvatar?: ComponentType<SenderAvatarProps>
   iconNavigation?: boolean
 }
 export type AdminComponents = {

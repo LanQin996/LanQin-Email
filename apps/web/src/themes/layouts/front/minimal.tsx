@@ -4,22 +4,18 @@ import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Sidebar } from "@/components/ui/sidebar"
 import { uiText, useLanguage } from "@/lib/language"
-import type {
-  DockSlots,
-  FrontAuthSlots,
-  FrontDesktopSlots,
-  FrontReaderSlots,
-} from "@lanqin/theme-sdk"
+import type { FrontAuthSlots, FrontDesktopSlots, FrontReaderSlots } from "@lanqin/theme-sdk"
+import { MobileCompose, MobileFolders, MobileMenu } from "@lanqin/theme-ui"
 
-export function MinimalDock({ menu, folders, compose }: DockSlots) {
+export function MinimalDock() {
   return (
     <div
       data-front-slot="dock"
       className="flex shrink-0 items-center justify-around gap-1 border-t bg-card px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-card-foreground"
     >
-      {menu}
-      {folders}
-      {compose}
+      <MobileMenu />
+      <MobileFolders />
+      <MobileCompose />
     </div>
   )
 }

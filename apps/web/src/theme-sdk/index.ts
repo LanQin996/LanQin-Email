@@ -2,7 +2,8 @@ import { createContext, useContext } from "react"
 import { translateUiText } from "@/lib/language"
 import type { Surface, ThemeLanguage, ThemeText } from "./contract"
 export type * from "./contract"
-export { defineTheme, createThemeRegistry } from "./registry"
+export { defineTheme } from "./registry"
+export { createThemeRegistry } from "./host"
 
 export type ThemeEnvironment = Readonly<{
   id: string

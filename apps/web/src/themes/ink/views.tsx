@@ -1,43 +1,61 @@
+import { useTheme, useThemeText, type MessageItemProps } from "@lanqin/theme-sdk"
 import {
-  useTheme,
-  useThemeText,
-  type AuthProps,
-  type FrontReaderSlots,
-  type MessageItemProps,
-  type AdminOverviewSlots,
-} from "@lanqin/theme-sdk"
-import { Badge, cn } from "@lanqin/theme-ui"
+  AdminDomains,
+  AdminMetrics,
+  AdminRuntime,
+  AdminSetup,
+  AdminStatus,
+  AttachmentList,
+  Badge,
+  cn,
+  LoginBrand,
+  LoginFooter,
+  LoginForm,
+  MessageBody,
+  MessageItemContent,
+  MessageList,
+  MessageReader,
+} from "@lanqin/theme-ui"
 
-export function InkLogin({ brand, children, footer }: AuthProps) {
+export function InkLogin() {
   return (
     <main
       className="mx-auto grid min-h-svh max-w-5xl items-center gap-8 px-6 py-12 md:grid-cols-2"
       data-ink="login"
     >
-      <header className="border-l-4 border-primary pl-6">{brand}</header>
+      <header className="border-l-4 border-primary pl-6">
+        <LoginBrand />
+      </header>
       <section className="w-full max-w-md rounded-xl border bg-card p-6 text-card-foreground">
-        {children}
-        {footer}
+        <LoginForm />
+        <LoginFooter />
       </section>
     </main>
   )
 }
 
-export function InkReader({ list, reader }: FrontReaderSlots) {
+export function InkReader() {
   return (
     <div
       data-ink="reader"
       className="grid min-h-0 flex-1 grid-cols-[minmax(17rem,35%)_minmax(0,1fr)] gap-3 bg-muted/50 p-3"
     >
-      <section className="min-h-0 overflow-hidden rounded-xl bg-background">{list}</section>
-      <section className="min-h-0 overflow-hidden rounded-xl border bg-card text-card-foreground">
-        {reader}
-      </section>
+      <MessageList className="min-h-0 overflow-hidden rounded-xl bg-background" />
+      <MessageReader className="min-h-0 overflow-hidden rounded-xl border bg-card text-card-foreground" />
     </div>
   )
 }
 
-export function InkItem({ children, active, unread, compact }: MessageItemProps) {
+export function InkDetail() {
+  return (
+    <div data-ink="detail">
+      <MessageBody />
+      <AttachmentList />
+    </div>
+  )
+}
+
+export function InkItem({ active, unread, compact }: MessageItemProps) {
   const { dark } = useTheme()
   return (
     <div
@@ -49,27 +67,27 @@ export function InkItem({ children, active, unread, compact }: MessageItemProps)
         active && (dark ? "bg-accent" : "bg-muted")
       )}
     >
-      {children}
+      <MessageItemContent />
     </div>
   )
 }
 
-export function InkOverview({ metrics, status, domains, setup, runtime }: AdminOverviewSlots) {
+export function InkOverview() {
   const title = useThemeText("运行概览")
   return (
     <div className="space-y-5" data-ink="overview">
       <Badge variant="secondary" data-lanqin-i18n-ignore>
         {title}
       </Badge>
-      {metrics && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{metrics}</div>}
+      <AdminMetrics className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" />
       <div className="grid gap-5 lg:grid-cols-2">
         <div className="min-w-0 space-y-5">
-          {status}
-          {domains}
+          <AdminStatus />
+          <AdminDomains />
         </div>
         <div className="min-w-0 space-y-5">
-          {setup}
-          {runtime}
+          <AdminSetup />
+          <AdminRuntime />
         </div>
       </div>
     </div>

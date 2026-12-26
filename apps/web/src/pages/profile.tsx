@@ -822,7 +822,7 @@ export function ProfilePage() {
           <LogOut className="h-4 w-4" />
           {!sidebarCollapsed && <span>{uiText("退出登录")}</span>}
         </Button>
-        {!isMobile && (
+        {!isMobile && !customLayout && (
           <>
             <Separator className="my-2" />
             <Button
@@ -847,6 +847,8 @@ export function ProfilePage() {
 
   const desktopSlots: FrontDesktopSlots = {
     sidebar: sidebarContent,
+    userMenu: profileIdentity,
+    onToggleTheme: () => setDarkMode((value) => !value),
     navigation: (
       <>
         {profileNavigation}

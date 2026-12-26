@@ -33,6 +33,9 @@ const files = [
   "src/lib/utils.ts",
   "src/hooks/use-mobile.tsx",
   "src/theme-sdk/contract.ts",
+  "src/theme-sdk/components.tsx",
+  "src/theme-sdk/host.ts",
+  "src/theme-sdk/slots.ts",
   "src/theme-sdk/index.ts",
   "src/theme-sdk/registry.ts",
   "src/theme-sdk/ui.ts",
@@ -55,8 +58,10 @@ const files = [
     "badge",
     "button",
     "card",
+    "checkbox",
     "dropdown-menu",
     "input",
+    "label",
     "resizable",
     "scroll-area",
     "select",
@@ -64,6 +69,8 @@ const files = [
     "sheet",
     "sidebar",
     "skeleton",
+    "switch",
+    "textarea",
     "tooltip",
   ].map((name) => "src/components/ui/" + name + ".tsx"),
 ]
@@ -82,7 +89,7 @@ const pkg = {
   },
   dependencies: select(
     "dependencies",
-    "react react-dom react-resizable-panels react-router-dom lucide-react class-variance-authority clsx tailwind-merge @radix-ui/react-avatar @radix-ui/react-dialog @radix-ui/react-dropdown-menu @radix-ui/react-scroll-area @radix-ui/react-select @radix-ui/react-separator @radix-ui/react-slot @radix-ui/react-tooltip"
+    "react react-dom react-resizable-panels react-router-dom lucide-react class-variance-authority clsx tailwind-merge @radix-ui/react-avatar @radix-ui/react-checkbox @radix-ui/react-dialog @radix-ui/react-dropdown-menu @radix-ui/react-label @radix-ui/react-scroll-area @radix-ui/react-select @radix-ui/react-separator @radix-ui/react-slot @radix-ui/react-switch @radix-ui/react-tooltip"
   ),
   devDependencies: select(
     "devDependencies",
@@ -102,7 +109,9 @@ for (const file of [
   "index.html",
   "vite.config.ts",
   "README.md",
+  "COMPONENTS.md",
   "src/studio.tsx",
+  "src/component-library.tsx",
   "scripts/package-theme.mjs",
 ]) {
   copy("scripts/theme-starter/" + file, file)

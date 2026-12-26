@@ -1,5 +1,14 @@
 {
   "墨笺": { "zh-TW": "墨箋", "en": "Ink" },
+  "官方组件库": { "zh-TW": "官方元件庫", "en": "Component library" },
+  "基础控件": { "zh-TW": "基礎控制項", "en": "Primitives" },
+  "复制示例": { "zh-TW": "複製範例", "en": "Copy example" },
+  "复制失败，请手动复制": {
+    "zh-TW": "複製失敗，請手動複製",
+    "en": "Copy failed. Select the code to copy it manually."
+  },
+  "切换到浅色模式": { "zh-TW": "切換到淺色模式", "en": "Switch to light mode" },
+  "切换到深色模式": { "zh-TW": "切換到深色模式", "en": "Switch to dark mode" },
   "运行概览": { "zh-TW": "執行概覽", "en": "Operations" },
   "主题中心": {
     "zh-TW": "主題中心",

@@ -2,6 +2,7 @@ import * as React from "react"
 import type { ImperativePanelHandle } from "react-resizable-panels"
 import { Archive, FileText, Inbox, Mail, PanelLeft, PencilLine, Send, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { uiText, useLanguage } from "@/lib/language"
@@ -67,6 +68,7 @@ function FrontSample({ id, mobile, page }: Sample) {
     iconNavigation,
     senderAvatar: SenderAvatar,
     messageItem: Item,
+    messageDetail: Detail,
   } = template
   const profile = page === "profile"
   const identity = (
@@ -161,13 +163,26 @@ function FrontSample({ id, mobile, page }: Sample) {
       ))}
     </div>
   )
+  const body = <p>{uiText("下周的例会安排在周三上午十点。")}</p>
+  const attachments = (
+    <div className="rounded-lg border p-3 text-sm">
+      {uiText("附件")} · {"agenda.pdf"}
+    </div>
+  )
   const reader = (
     <div className="space-y-6 p-6">
       <strong className="text-xl">{uiText("例会时间确认")}</strong>
       <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-4">
         {"Alex · alex@example.test"}
       </div>
-      <p>{uiText("下周的例会安排在周三上午十点。")}</p>
+      {Detail ? (
+        <Detail body={body} attachments={attachments} />
+      ) : (
+        <>
+          {body}
+          {attachments}
+        </>
+      )}
     </div>
   )
   if (mobile && MobileDock && !profile) {
@@ -200,6 +215,20 @@ function FrontSample({ id, mobile, page }: Sample) {
         sidebarPanelRef={ref}
         onSidebarToggle={() => {}}
         identity={identity}
+        userMenu={identity}
+        mailboxSwitcher={!profile && <Badge variant="outline">{address}</Badge>}
+        composeButton={!profile && compose}
+        folderList={
+          !profile && (
+            <div className="flex flex-col">
+              {primary}
+              {navigation}
+            </div>
+          )
+        }
+        externalAccounts={!profile && <div className="p-2">{uiText("外部邮箱")}</div>}
+        labelList={!profile && <div className="p-2">{uiText("标签")}</div>}
+        navigationMenu={!profile && <PanelLeft />}
         primaryNavigation={
           profile ? undefined : iconNavigation ? (
             shortcuts
@@ -271,9 +300,9 @@ function AdminSample({ id, page, mobile }: Sample) {
       brandLabel="LanQin Email"
       account={address}
       accountLabel={address}
-      compactLanguage={null}
-      sidebarLanguage={null}
-      signOut={null}
+      compactLanguage={<span>{language}</span>}
+      sidebarLanguage={<span>{language}</span>}
+      signOut={<Button variant="outline">{uiText("退出登录")}</Button>}
       navigationLabel={uiText("系统设置")}
       openNavigationLabel={uiText("打开导航")}
       currentLabel={links[Number(activeKey)].label}

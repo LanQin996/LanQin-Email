@@ -19,14 +19,17 @@ pnpm dev
 
 ## 最小示例
 
-```tsx
-import { defineTheme, type FrontReaderSlots } from "@lanqin/theme-sdk"
+在独立开发页点击「官方组件库」，按注册位置查看组件和可复制的 TSX 示例。详见[组件库与组合示例](../apps/web/scripts/theme-starter/COMPONENTS.md)。业务组件与同名宿主插槽二选一，不要重复渲染。
 
-function Reader({ list, reader }: FrontReaderSlots) {
+```tsx
+import { defineTheme } from "@lanqin/theme-sdk"
+import { MessageList, MessageReader } from "@lanqin/theme-ui"
+
+function Reader() {
   return (
     <section className="grid min-h-0 flex-1 grid-cols-[35%_minmax(0,1fr)] gap-4">
-      <div className="min-h-0 overflow-hidden">{list}</div>
-      <div className="min-h-0 overflow-hidden rounded-lg border">{reader}</div>
+      <MessageList className="min-h-0 overflow-hidden" />
+      <MessageReader className="min-h-0 overflow-hidden rounded-lg border" />
     </section>
   )
 }

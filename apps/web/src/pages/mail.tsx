@@ -1907,9 +1907,9 @@ export function MailPage() {
       </Button>
     )
   }
-  function navigationContent(secondaryOnly = false) {
-    return (
-      <SidebarContent>
+  function buildNavigation() {
+    function folderList(secondaryOnly = false) {
+      return (
         <SidebarGroup>
           {!sidebarCollapsed && (
             <div className="flex items-center justify-between px-2 py-1.5">
@@ -2017,7 +2017,13 @@ export function MailPage() {
             {folders.isLoading && <FolderSkeleton />}
           </SidebarGroupContent>
         </SidebarGroup>
-        {externalAccountItems.length > 0 && (
+      )
+    }
+    return {
+      secondaryFolders: folderList(true),
+      sections: {
+        folderList: folderList(),
+        externalAccounts: externalAccountItems.length > 0 && (
           <SidebarGroup>
             {!sidebarCollapsed && <SidebarGroupLabel>{uiText("外部邮箱")}</SidebarGroupLabel>}
             <SidebarGroupContent>
@@ -2091,8 +2097,8 @@ export function MailPage() {
               </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
-        )}
-        {canReadMail && (
+        ),
+        labelList: canReadMail && (
           <SidebarGroup>
             {!sidebarCollapsed && (
               <div className="flex items-center justify-between px-2 py-1.5">
@@ -2209,7 +2215,17 @@ export function MailPage() {
               {labels.isLoading && <FolderSkeleton />}
             </SidebarGroupContent>
           </SidebarGroup>
-        )}
+        ),
+      },
+    }
+  }
+  const { sections, secondaryFolders } = buildNavigation()
+  function navigationContent(secondaryOnly = false) {
+    return (
+      <SidebarContent>
+        {secondaryOnly ? secondaryFolders : sections.folderList}
+        {sections.externalAccounts}
+        {sections.labelList}
       </SidebarContent>
     )
   }
@@ -2268,7 +2284,7 @@ export function MailPage() {
         {composeControl(sidebarCollapsed, "mt-2 w-full")}
       </SidebarHeader>
       {navigationContent()}
-      {!isMobile && !iconNavigation && (
+      {!isMobile && !customLayout && (
         <div className={cn("mt-auto border-t p-2", sidebarCollapsed ? "flex justify-center" : "")}>
           <Button
             type="button"
@@ -2480,23 +2496,11 @@ export function MailPage() {
           </div>
           <ScrollArea className="min-h-0 flex-1">
             <div className="p-6">
-              <TranslatableMailBody message={selected} language={language} />
-              {selected.attachments && selected.attachments.length > 0 && (
-                <div className="mt-8 rounded-lg border p-4">
-                  <div className="mb-3 font-medium">{uiText("附件")}</div>
-                  <div className="space-y-2">
-                    {selected.attachments.map((a) => (
-                      <MailAttachment
-                        key={`${selected.id}-${a.id}`}
-                        {...a}
-                        href={attachmentHref(selected, a.id)}
-                        sizeLabel={formatBytes(a.sizeBytes)}
-                        allowed={canDownloadAttachments}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
+              <HostMessageDetail
+                selected={selected}
+                language={language}
+                canDownloadAttachments={canDownloadAttachments}
+              />
             </div>
           </ScrollArea>
         </div>
@@ -2759,8 +2763,15 @@ export function MailPage() {
       </SheetContent>
     </Sheet>
   )
+  const userMenu = accountControl(false)
+  const composeButton = composeControl(false)
   const desktopSlots: FrontDesktopSlots = {
     sidebar: sidebarContent,
+    userMenu,
+    mailboxSwitcher: mailboxControl(false),
+    composeButton,
+    onToggleTheme: () => setDarkMode((value) => !value),
+    ...sections,
     navigation: navigationContent(true),
     navigationMenu: mobileMenu,
     quickCompose: iconNavigation
@@ -2768,11 +2779,9 @@ export function MailPage() {
       : undefined,
     identity: (
       <>
-        <div className={iconNavigation ? "w-56 min-w-0" : "w-44 min-w-0"}>
-          {accountControl(false)}
-        </div>
+        <div className={iconNavigation ? "w-56 min-w-0" : "w-44 min-w-0"}>{userMenu}</div>
         {mailboxControl(false, iconNavigation ? "max-w-[17rem]" : "max-w-[13rem]")}
-        {!iconNavigation && composeControl(false)}
+        {!iconNavigation && composeButton}
       </>
     ),
     primaryNavigation,
@@ -4962,28 +4971,58 @@ function CompactMessageDetail({
                   </div>
                 </div>
               )}
-              <TranslatableMailBody message={selected} language={language} />
-              {selected.attachments && selected.attachments.length > 0 && (
-                <div className="mt-8 rounded-lg border p-4">
-                  <div className="mb-3 font-medium">{uiText("附件")}</div>
-                  <div className="space-y-2">
-                    {selected.attachments.map((a) => (
-                      <MailAttachment
-                        key={`${selected.id}-${a.id}`}
-                        {...a}
-                        href={attachmentHref(selected, a.id)}
-                        sizeLabel={formatBytes(a.sizeBytes)}
-                        allowed={canDownloadAttachments}
-                      />
-                    ))}
-                  </div>
-                </div>
-              )}
+              <HostMessageDetail
+                selected={selected}
+                language={language}
+                canDownloadAttachments={canDownloadAttachments}
+              />
             </div>
           </div>
         </ScrollArea>
       )}
     </div>
+  )
+}
+
+function HostMessageDetail({
+  selected,
+  language,
+  canDownloadAttachments,
+}: {
+  selected: MailMessage
+  language: Language
+  canDownloadAttachments: boolean
+}) {
+  const { id, messageDetail: Detail } = useFrontTemplate()
+  const body = <TranslatableMailBody message={selected} language={language} />
+  const attachments =
+    selected.attachments && selected.attachments.length > 0 ? (
+      <div className="mt-8 rounded-lg border p-4">
+        <div className="mb-3 font-medium">{uiText("附件")}</div>
+        <div className="space-y-2">
+          {selected.attachments.map((a) => (
+            <MailAttachment
+              key={`${selected.id}-${a.id}`}
+              {...a}
+              href={attachmentHref(selected, a.id)}
+              sizeLabel={formatBytes(a.sizeBytes)}
+              allowed={canDownloadAttachments}
+            />
+          ))}
+        </div>
+      </div>
+    ) : null
+  const fallback = (
+    <>
+      {body}
+      {attachments}
+    </>
+  )
+  if (!Detail) return fallback
+  return (
+    <LayoutBoundary layoutId={id} fallback={fallback}>
+      <Detail body={body} attachments={attachments} />
+    </LayoutBoundary>
   )
 }
 

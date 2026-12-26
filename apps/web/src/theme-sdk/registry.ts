@@ -8,6 +8,7 @@ const slots = {
     "login",
     "register",
     "messageItem",
+    "messageDetail",
     "mobileDock",
     "senderAvatar",
     "iconNavigation",

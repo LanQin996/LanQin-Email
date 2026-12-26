@@ -3,6 +3,14 @@ export type { FrontDesktopSlots, FrontReaderSlots, FrontAuthSlots } from "@lanqi
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable"
 import { Sidebar } from "@/components/ui/sidebar"
 import { cn } from "@/lib/utils"
+import {
+  MailIdentity,
+  MailNavigation,
+  MailToolbar,
+  MailboxContent,
+  PrimaryFolders,
+  SearchBar,
+} from "@lanqin/theme-ui"
 
 export function ClassicFrontDesktop({
   preview,
@@ -63,36 +71,27 @@ export function ClassicFrontDesktop({
   )
 }
 
-export function WorkbenchFrontDesktop({
-  navigation,
-  identity,
-  primaryNavigation,
-  toolbar,
-  search,
-  content,
-}: FrontDesktopSlots) {
+export function WorkbenchFrontDesktop() {
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-muted/20" data-front-layout="workbench">
       <header
         className="flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-2 border-b bg-background px-4 py-2.5 lg:px-5"
         data-front-slot="top-bar"
       >
-        {identity && <div className="flex min-w-0 flex-wrap items-center gap-2">{identity}</div>}
-        {primaryNavigation && (
-          <div className="order-last w-full min-w-0 xl:order-none xl:w-auto">
-            {primaryNavigation}
-          </div>
-        )}
+        <MailIdentity className="flex min-w-0 flex-wrap items-center gap-2" />
+        <PrimaryFolders className="order-last w-full min-w-0 xl:order-none xl:w-auto" />
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2">
-          {toolbar}
-          {search && <div className="w-full max-w-72 sm:w-56 lg:w-72">{search}</div>}
+          <MailToolbar />
+          <SearchBar className="w-full max-w-72 sm:w-56 lg:w-72" />
         </div>
       </header>
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(9.5rem,16%)_minmax(0,1fr)]">
         <Sidebar collapsible="none" className="min-h-0 w-full border-r bg-sidebar">
-          {navigation}
+          <MailNavigation />
         </Sidebar>
-        <section className="flex min-h-0 min-w-0 flex-col p-2 lg:p-3">{content}</section>
+        <section className="flex min-h-0 min-w-0 flex-col p-2 lg:p-3">
+          <MailboxContent />
+        </section>
       </div>
     </div>
   )

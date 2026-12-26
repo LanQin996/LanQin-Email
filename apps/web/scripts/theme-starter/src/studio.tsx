@@ -9,6 +9,7 @@ import { ThemePreviewSample } from "@/components/theme-preview-sample"
 import { uiText, useLanguage } from "@/lib/language"
 import { layoutCatalog, themeName, type LayoutSurface } from "@/themes/layouts/catalog"
 import theme from "@/themes/ink"
+import { ComponentLibrary } from "./component-library"
 import "./index.css"
 import "./themes/classic/styles.css"
 
@@ -27,6 +28,7 @@ export function Studio() {
   const [mobile, setMobile] = useState(false)
   const [dark, setDark] = useState(false)
   const [compare, setCompare] = useState(false)
+  const [library, setLibrary] = useState(false)
   const selected = layoutCatalog.find((item) => item.id === theme.id)!
   const available = pages.filter(([area]) => selected.surfaces.includes(area))
   const [surface, current]: readonly [LayoutSurface, string, string] =
@@ -39,8 +41,19 @@ export function Studio() {
         <h1 className="text-xl font-semibold">
           {themeName(selected.name, language)} · {selected.version}
         </h1>
-        <LanguageSelector />
+        <div className="flex items-center gap-2">
+          <Button
+            size="sm"
+            variant={library ? "secondary" : "outline"}
+            aria-expanded={library}
+            onClick={() => setLibrary(!library)}
+          >
+            {uiText("官方组件库")}
+          </Button>
+          <LanguageSelector />
+        </div>
       </header>
+      {library && <ComponentLibrary />}
       <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2">
         {available.map(([, value, label]) => (
           <Button

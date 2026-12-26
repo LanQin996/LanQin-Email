@@ -15,6 +15,8 @@ pnpm dev
 
 ## 编写组件
 
+点击开发页右上角「官方组件库」，按注册位置查看可用的邮箱业务组件并复制 TSX 示例。完整示例与组件表见 [COMPONENTS.md](./COMPONENTS.md)。使用 MessageItemContent、LoginForm 等官方组件时，不要重复渲染对应的 children。
+
 只需要覆盖想改的组件。例如将入口改为：
 
 ```tsx
