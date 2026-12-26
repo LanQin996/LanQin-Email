@@ -252,6 +252,10 @@ Mail flow:
 4. **Third-party clients**: Connect with SMTP 465/587, IMAP 993, or POP3 995; in production, configure certificates that match `LANQIN_PUBLIC_HOSTNAME`.
 5. **External mailbox access**: Users can add external IMAP accounts in personal mailbox management. Local-storage mode syncs mail into the database; remote-direct mode reads from the remote server each time and does not write into local mail tables.
 
+## Interface themes
+
+Admins can switch the site appearance under **System Settings → Appearance**. [Theme packages](./docs/theme-packages.md) can be uploaded or installed from a public GitHub Release and activated independently for webmail and administration. See the [bundled palette guide](./docs/themes.md) for build-time theming.
+
 ## Open API
 
 External integrations should use the versioned `/api/open/v1` endpoints with scoped API Tokens. See the [API guide](docs/API.md) and the machine-readable [OpenAPI 3.1 contract](docs/openapi.json). Sending supports idempotency keys; final delivery events can be ingested through a signed endpoint and all status changes can be pushed through the reliable signed webhook outbox.
