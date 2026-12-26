@@ -12,7 +12,9 @@
 ![Dovecot](https://img.shields.io/badge/Dovecot-4B8BBE)
 ![Rspamd](https://img.shields.io/badge/Rspamd-FFD045)
 
-LanQin Email is a self-hosted full-stack webmail solution. The frontend is built with React + TypeScript + shadcn/ui, the backend uses Go + SQLite, and deployment can run as a single all-in-one container with API, Web, Nginx, Postfix, Dovecot, and Rspamd integrated.
+LanQin Email is self-hosted webmail with a React and TypeScript client, a Go API, and a mail stack built on Postfix, Dovecot, and Rspamd. Use SQLite by default or deploy with PostgreSQL or MySQL.
+
+[Quick start](#quick-start) · [Deployment](./deploy/README.md) · [React themes](#react-themes) · [Open API](./docs/API.md) · [Encrypted backups](./docs/backup.md) · [Verification](#development-and-verification)
 
 Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 
@@ -22,7 +24,8 @@ Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 - **Mailbox enhancements**: contacts, signatures, inbox rules (including automatic forwarding after delivery), sender blacklist, mail statistics, archive read messages, empty Trash/Spam.
 - **Multi-domain / multi-mailbox**: domain management, DKIM key generation, DNS record display and checks, mailbox accounts, address aliases (delivery redirection, not inbox auto-forwarding), catch-all toggle.
 - **Accounts and permissions**: email/password login, Linux.do OAuth2 SSO, session management (changing the password revokes other sessions; an administrator password reset revokes every session and disables that user's API tokens), TOTP two-factor authentication (disabling it requires the current password), Cloudflare Turnstile, user self-service mailbox requests, permission groups/RBAC with per-group quotas for attachment size, send rate, and mailbox count.
-- **Admin panel**: overview checklist, user/permission group/domain/mailbox/alias/all-message management, system settings, mail templates, SMTP testing.
+- **Mailbox access**: switch between local mailboxes, read-only shares and external IMAP accounts. External accounts can use local synchronization or direct remote access.
+- **Admin panel**: manage users, permissions, domains, mailboxes, aliases, messages, system settings and email templates. Preview and apply different React themes to webmail and administration.
 - **Mail service stack**: Postfix delivery, Dovecot IMAP/POP3, Rspamd anti-spam and DKIM signing, Maildir-to-SQLite sync.
 - **Deployment friendly**: default all-in-one single container, plus a multi-container stack for debugging Postfix/Dovecot/Rspamd.
 
@@ -36,23 +39,40 @@ Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 | ![Admin panel system overview](./docs/screenshots/admin-preview.png) | ![Third-party client configuration](./docs/screenshots/client-preview.png) |
 | Manage users, permission groups, domains, mailboxes, aliases, system settings, and send audits. | View IMAP / POP3 / SMTP servers, ports, security modes, and account information in one place. |
 
+## React themes
+
+**Choosing a theme?** Open **System settings → Appearance → Theme center**. Preview with sample data before applying a theme. Reopen the relevant area to see the change. Classic, Workbench and Ink support both areas; Minimal inbox is for webmail only. [Administration and recovery (中文)](./docs/layouts.md)
+
+**Building a theme?** Work in React and TSX without running Go, a database or a mail server. With Node.js 22.12+ and pnpm 10.28.2, run these commands from the repository root to create a new sibling project:
+
+```sh
+pnpm --dir apps/web run create:theme ../../../my-lanqin-theme
+cd ../my-lanqin-theme
+pnpm install
+pnpm dev
+```
+
+Open the local URL printed by Vite. Start with **Component library → front.reader**, or edit `src/themes/ink/views.tsx`. The SDK supplies the existing mail controls; implement only the views you want to change. **Themes ship as reviewed source in the Web build, not as runtime uploads.**
+
+[Developer guide](./docs/themes.en.md) · [中文开发指南](./docs/themes.md) · [Component reference (中文)](./apps/web/scripts/theme-starter/COMPONENTS.md) · [Ink source](./apps/web/src/themes/ink/)
+
 ## Repository Structure
 
 ```text
 .
-├── apps/api              # Go API, SQLite schema, mail sync, and business logic
-├── apps/web              # React/Vite Webmail and admin panel
-├── deploy                # Docker Compose, image build, Postfix/Dovecot/Rspamd config
-└── .github/workflows     # Docker image release workflows
+├── apps/api              # Go API, database support and mail processing
+├── apps/web              # React/Vite webmail, admin UI, theme SDK and starter
+├── deploy                # Compose files, image builds and mail service configuration
+├── docs                  # API, deployment, theme and backup guides
+└── .github/workflows     # CI and release workflows
 ```
 
 ## Requirements
 
 ### Development
 
-- Go 1.27+
-- Node.js 20+
-- pnpm 10.28.2 (can be enabled through corepack)
+- API: Go 1.27.3 or later (see [go.mod](./apps/api/go.mod)).
+- Web and theme studio: Node.js 20.19.x or 22.12+ and pnpm 10.28.2. The standalone theme build also uses the system `tar` command.
 
 ### Deployment
 
@@ -98,7 +118,8 @@ A server only needs the Compose files and configuration under `deploy/`; buildin
 
 ```bash
 cd deploy
-cp .env.example .env
+# First setup only. Keep an existing configuration.
+if [ ! -e .env ]; then cp .env.example .env; fi
 # Edit .env: domain, public URL, admin email, admin password, etc.
 docker compose pull
 docker compose up -d
@@ -252,29 +273,21 @@ Mail flow:
 4. **Third-party clients**: Connect with SMTP 465/587, IMAP 993, or POP3 995; in production, configure certificates that match `LANQIN_PUBLIC_HOSTNAME`.
 5. **External mailbox access**: Users can add external IMAP accounts in personal mailbox management. Local-storage mode syncs mail into the database; remote-direct mode reads from the remote server each time and does not write into local mail tables.
 
-## Interface themes
-
-Admins can preview and select independent, bundled React themes under **System Settings → Appearance**. Use the [React Theme SDK and starter](./docs/themes.md) to develop TSX components with mock data. New themes require source review and a web build; the application never installs executable themes at runtime.
-
 ## Open API
 
 External integrations should use the versioned `/api/open/v1` endpoints with scoped API Tokens. See the [API guide](docs/API.md) and the machine-readable [OpenAPI 3.1 contract](docs/openapi.json). Sending supports idempotency keys; final delivery events can be ingested through a signed endpoint and all status changes can be pushed through the reliable signed webhook outbox.
 
 ## Development and Verification
 
+Start at the repository root. Run the API checks in a subshell so the Web commands still run from the root.
+
 ```bash
-# API tests
-cd apps/api
-go test ./...
-
-# Web checks and build
-cd apps/web
-pnpm run check
-
-# Single-container source build verification
-cd deploy
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+(cd apps/api && gofmt -l . && go vet ./... && go test ./...)
+pnpm install --frozen-lockfile --filter lanqin-email-web...
+pnpm --dir apps/web run check
 ```
+
+`gofmt -l .` should print no filenames. The Web check includes component rules, translations, ESLint, formatting, theme tests, TypeScript and a production build. For a Docker source build, use a separate test environment with its own configuration; see the [deployment guide](./deploy/README.md).
 
 ## Production Notes
 

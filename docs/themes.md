@@ -1,10 +1,16 @@
-# LanQin React Theme SDK
+# LanQin React 主题开发指南
 
-主题是与 Web 一起编译的 React 源码模块。管理员只能在构建中登记的主题之间切换，不能上传脚本或指定远程模块。切换和恢复操作见[管理指南](layouts.md)。
+[English](themes.en.md) · [切换和恢复主题](layouts.md) · [官方组件速查](../apps/web/scripts/theme-starter/COMPONENTS.md) · [类型定义](../apps/web/src/theme-sdk/contract.ts)
 
-## 创建独立开发项目
+本指南用一个可运行的 **My Desk** 主题走完开发流程：桌面使用 36% 宽的邮件列表，手机显示底部导航，后台重排概览。其余视图继承经典主题。主程序继续负责登录、权限、数据请求、收发、附件和正文隔离。
 
-在仓库根目录执行，目标路径必须不存在，父目录必须已存在：
+**交付物是 React 源码，不是后台安装包。** 主题作者在独立工程中开发，维护者审查后将源码加入 Web 构建，管理员最后在主题中心启用。只想切换已内置的主题，请直接看[管理指南](layouts.md)。
+
+## 1. 启动独立开发工程
+
+准备 Node.js 20.19.x 或 22.12+、pnpm 10.28.2。打包时需要系统命令 `tar`。无需启动 Go、数据库或邮件服务。为减少接口差异，请从计划部署的同一份仓库代码生成工程。
+
+**从仓库创建**：在仓库根目录执行。目标目录必须不存在，父目录必须已经存在。
 
 ```sh
 pnpm --dir apps/web run create:theme ../../../my-lanqin-theme
@@ -13,48 +19,220 @@ pnpm install
 pnpm dev
 ```
 
-路径相对于 apps/web 解析。脚手架复制必要的预览组件、SDK 类型和 UI 源码，不复制 API 客户端、账号、配置文件中的秘密或邮件数据。预览工程使用 React、TypeScript、Tailwind 和 Vite；不依赖 Go 服务。使用 pnpm 10.28.2 和项目支持的 Node 版本。
+`pnpm --dir apps/web` 让脚手架从 `apps/web` 解析相对路径，所以上面两个路径指向同一处：仓库的同级目录。也可传入带引号的绝对路径。若已拿到开发工程 ZIP，解压并进入含 `package.json` 的目录，只执行最后两条命令。不要在邮箱仓库根目录直接运行 `pnpm dev`。
 
-入口是 [src/themes/ink/index.tsx](../apps/web/src/themes/ink/index.tsx)，视图在 [views.tsx](../apps/web/src/themes/ink/views.tsx)，可直接修改 TSX 和同目录 CSS。保留开发工程的 ink 目录名，替换导出的 id、name、version 和 CSS 选择器。独立预览使用合成数据，支持经典对照、六个示例页面、手机尺寸、深浅色和三种界面语言。预览不验证真实表单、权限、附件或收发流程。
+打开终端输出的本机地址。默认加载**墨笺**示例。点击「官方组件库」查看每个位置能用的组件及 TSX 示例。点「经典主题」作对照；用「手机尺寸」「深色预览」和语言菜单切换环境。开发页只显示主题声明支持的区域。
 
-## 最小示例
+![独立开发页中的组件库、可复制的阅读区代码与合成收件箱](screenshots/theme-studio.png)
 
-在独立开发页点击「官方组件库」，按注册位置查看组件和可复制的 TSX 示例。详见[组件库与组合示例](../apps/web/scripts/theme-starter/COMPONENTS.md)。业务组件与同名宿主插槽二选一，不要重复渲染。
+| 独立工程中的位置 | 用途 |
+| --- | --- |
+| `src/themes/ink/index.tsx` | 唯一入口，默认导出 `defineTheme(...)` 的返回值 |
+| `src/themes/ink/views.tsx` | React 视图。可以继续拆分同目录下的 TS、TSX 文件 |
+| `src/themes/ink/ink.css` | 示例样式，由入口导入 |
+| `src/theme-sdk/` | SDK、类型和 UI 组件入口；属于宿主，不随主题交付 |
+| `src/studio.tsx`、`src/component-library.tsx` | 预览和示例选择器，不是邮箱业务页面 |
+
+保留开发工程中的 `ink` **目录名**。预览入口和打包脚本都引用它。主题在站点中的身份由 **`id`** 决定，集成到邮箱项目时才换为自己的目录名。
+
+## 2. 跑通第一个主题
+
+在刚生成的独立工程中替换以下三个文件。不要覆盖邮箱仓库中的墨笺示例。也可以只实现其中一个视图，例如只保留 `front.reader`，同时删除没有使用的导入和整个 `admin` 字段。
+
+### `src/themes/ink/index.tsx`
 
 ```tsx
 import { defineTheme } from "@lanqin/theme-sdk"
-import { MessageList, MessageReader } from "@lanqin/theme-ui"
+import { DeskDock, DeskOverview, DeskReader } from "./views"
+import "./ink.css"
 
-function Reader() {
+const desk = defineTheme({
+  id: "my-desk",
+  name: "My Desk",
+  version: "1.0.0",
+  front: { reader: DeskReader, mobileDock: DeskDock },
+  admin: { Overview: DeskOverview },
+})
+
+export default desk
+```
+
+### `src/themes/ink/views.tsx`
+
+```tsx
+import { useTheme, useThemeText } from "@lanqin/theme-sdk"
+import {
+  AdminDomains,
+  AdminMetrics,
+  AdminRuntime,
+  AdminSetup,
+  AdminStatus,
+  Badge,
+  MessageList,
+  MessageReader,
+  MobileCompose,
+  MobileFolders,
+  MobileMenu,
+} from "@lanqin/theme-ui"
+
+export function DeskReader() {
+  const { dark } = useTheme()
   return (
-    <section className="grid min-h-0 flex-1 grid-cols-[35%_minmax(0,1fr)] gap-4">
-      <MessageList className="min-h-0 overflow-hidden" />
-      <MessageReader className="min-h-0 overflow-hidden rounded-lg border" />
+    <section
+      className="grid min-h-0 flex-1 grid-cols-[36%_minmax(0,1fr)] gap-3 p-3"
+      data-desk-mode={dark ? "dark" : "light"}
+    >
+      <MessageList className="min-h-0 overflow-hidden rounded-lg border" />
+      <MessageReader className="min-h-0 overflow-hidden rounded-lg border bg-card text-card-foreground" />
     </section>
   )
 }
 
-export default defineTheme({
-  id: "my-desk",
-  name: "My Desk",
-  version: "1.0.0",
-  front: { reader: Reader },
-})
+export function DeskDock() {
+  return (
+    <footer className="flex shrink-0 items-center gap-2 border-t px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+      <MobileMenu />
+      <MobileFolders />
+      <MobileCompose />
+    </footer>
+  )
+}
+
+export function DeskOverview() {
+  const title = useThemeText("运行概览")
+  return (
+    <div className="space-y-4">
+      <Badge data-lanqin-i18n-ignore>{title}</Badge>
+      <AdminMetrics className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" />
+      <AdminStatus />
+      <AdminSetup />
+      <AdminDomains />
+      <AdminRuntime />
+    </div>
+  )
+}
 ```
 
-此例只替换桌面分栏。其余前台组件继承经典主题，后台不会出现 My Desk 选项。id 应以小写字母开始，仅用小写字母、数字和分段连字符，最多 48 个字符。禁止重复注册。全局主题名可用稳定品牌名或三语名称。
+### `src/themes/ink/ink.css`
 
-## 接口
+```css
+html[data-lanqin-theme="my-desk"]:not(.dark) {
+  --primary: 152 26% 22%;
+  --primary-foreground: 0 0% 100%;
+  --radius: 0.75rem;
+}
 
-- [@lanqin/theme-sdk](../apps/web/src/theme-sdk/index.ts) 和 [@lanqin/theme-ui](../apps/web/src/theme-sdk/ui.ts) 是 Vite/TypeScript 本地模块别名，不是需要从 npm 下载的包。类型在 [contract.ts](../apps/web/src/theme-sdk/contract.ts)。useTheme() 提供 id、surface、language、dark、preview；useThemeText() 可读取项目词条或三语文本。业务文案同步维护简体、繁体和英文，邮件内容不翻译。
-- front.desktop 接收邮箱或个人中心的宿主插槽。使用完整 sidebar，或同时保留 identity、primaryNavigation 和 navigation。自定义图标栏还需保留 navigationMenu 和 quickCompose。front.reader 接收 list 和 reader，不能重新解析正文或修改 MailHtmlFrame 隔离。
-- front.login 和 front.register 分别包装宿主表单；必须渲染 children、brand 和可选的 footer。不得读取凭据、自行提交或绕过认证。front.messageItem 装饰原有邮件行，children 保留星标、选择、阅读等操作。front.senderAvatar 接收名称和未读状态，禁止向外部服务传递地址。front.mobileDock 接收菜单、文件夹和经过权限过滤的写信控件。
-- admin.Shell 接收已过滤的导航、身份和业务页面 children；admin.Overview 接收指标、系统状态、引导、域名和运行信息。不要自行拼接受保护入口。
-- CSS 使用 html[data-lanqin-theme="my-desk"] 和 html[data-lanqin-theme="my-desk"].dark 限定作用域；所有主题共享同一页面样式表。基础组件从 @lanqin/theme-ui 引入。不要自建通用按钮、输入框等控件。
+html[data-lanqin-theme="my-desk"].dark {
+  --primary: 145 24% 78%;
+  --primary-foreground: 150 10% 12%;
+  --radius: 0.75rem;
+}
+```
 
-## 审查和发布
+**验收这个例子**：开发页标题应为 `My Desk · 1.0.0`。在「邮箱」看左右分栏，切换手机后看底栏；点「概览」看指标和状态。切换深色和语言，确认主色、文字和「运行概览」同步变化。登录、注册仍应使用经典结构。独立预览使用合成数据和不可操作的示例页面，不会发信，也不能证明生产权限已正确实现。
 
-1. 在独立工程运行 pnpm build。构建检查类型、基础控件规范，生成预览站点和 dist/react-theme-source.tar.gz（需要系统 tar）。归档只包含 src/themes/ink 中的 TS、TSX 和 CSS，供审查，不是安装包。
-2. 审查源码、依赖和资源。只引入 SDK、UI、React 和经过审查的本地组件。原生主题和主应用有相同执行权限；错误边界、预览 iframe 与类型系统不是脚本沙箱。不要运行不可信工程的安装或构建脚本。
-3. 将审查过的源码放到 apps/web/src/themes/my-desk/。在 [native.ts](../apps/web/src/themes/native.ts) 静态导入默认导出，将其加入 createThemeRegistry 的第二个参数。不要带入重复的 React、SDK 或开发服务器。
-4. 在仓库根目录执行 pnpm --dir apps/web run check。在隔离实例上实测权限、前后台、桌面/手机、共享与外部邮箱，确认经典恢复可用再部署。移除主题前先切回经典。
+## 3. 理解 SDK 的边界
+
+`@lanqin/theme-sdk` 与 `@lanqin/theme-ui` 是 Vite 和 TypeScript 的**本地源码别名**，不是要另行安装的 npm 包。前者提供注册函数、Hooks 和类型，后者提供宿主业务组件、通用控件和 `cn`。不要额外打包一份 React 或复制开发工程的 SDK 到邮箱项目。
+
+### 注册与继承
+
+| 字段 | 约束与行为 |
+| --- | --- |
+| `id` | 全局唯一，最多 48 个字符，匹配 `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`。不要与 `classic`、`workbench`、`minimal`、`ink` 或其他已注册主题重名 |
+| `name` | 非空字符串，或同时给出 `zh-CN`、`zh-TW`、`en` 的名称对象。稳定的品牌名可直接用字符串 |
+| `version` | 非空字符串，建议使用语义化版本。主题中心显示它；站点保存的是 ID，不按版本下载代码 |
+| `front` / `admin` | 至少声明一侧。声明的区域不能为空。键名区分大小写，值为组件引用而不是 JSX 实例；`iconNavigation` 是布尔值 |
+
+`defineTheme` 检查元数据和插槽。宿主在启动时通过 `createThemeRegistry` 注册，按区域将局部实现覆盖到经典实现上，主题作者不必调用它。没有声明的区域不会出现对应卡片。缺少可选插槽时沿用宿主默认行为，不会凭空生成头像或手机底栏。
+
+### 从视图选择组件
+
+业务组件消费**最近一层注册视图**提供的内容。例如 `front.desktop` 放 `MailboxContent`，由宿主根据权限和阅读模式选择内容；只有 `front.reader` 中才能使用 `MessageList` 和 `MessageReader`。把 `MessageList` 直接放在 desktop 中会触发位置错误。也可以接收类型化的 props，**不要把同一份 props 和对应组件渲染两次**。
+
+| 注册键 | Props 类型 | 关键约定 |
+| --- | --- | --- |
+| `front.desktop` | `FrontDesktopSlots` | 桌面邮箱与个人中心共用。保留完整侧栏，或组合身份、常用文件夹、其余导航、工具栏、搜索和内容。个人中心不一定有邮箱控件 |
+| `front.reader` | `FrontReaderSlots` | 分栏模式的列表与阅读区；不是手机或紧凑模式的入口 |
+| `front.messageItem` | `MessageItemProps` | 用 `active`、`unread`、`compact` 设置外观，保留 `MessageItemContent` 中的选择、星标和上下文操作 |
+| `front.messageDetail` | `MessageDetailSlots` | 分栏、紧凑和手机共用。保留 `MessageBody` 与 `AttachmentList`，不要重写正文或下载 URL |
+| `front.senderAvatar` | `SenderAvatarProps` | 使用 `name`、`unread` 生成本地头像，不外传发件人信息 |
+| `front.mobileDock` | `DockSlots` | 使用宿主的菜单、文件夹和写信入口；阅读时隐藏。没有发信权限时 `MobileCompose` 可能为空 |
+| `front.login` / `front.register` | `AuthProps` | 分别使用 Login 或 Register 的 Brand、Form、Footer 组件，保留宿主表单和品牌语言控件 |
+| `admin.Shell` | `AdminShellSlots` | 保留账号、退出、语言、导航和 `AdminContent`。用过滤后的 `links` 或 `AdminNavigation`，不能自己拼受保护路由 |
+| `admin.Overview` | `AdminOverviewSlots` | 指标、状态、引导、域名和运行信息按权限提供；允许缺项 |
+
+`front.iconNavigation` 只改变桌面导航控件的呈现，不注册新布局。自定义图标栏时保留 `primaryNavigation`、`navigation`、`navigationMenu` 和 `quickCompose`，并检查窄屏是否仍能访问外部邮箱和标签。参考[极简布局](../apps/web/src/themes/layouts/front/minimal.tsx)。
+
+大部分业务组件不传 `className` 时直接返回宿主节点，传入后增加一个 `div` 包装层；无内容时不产生空壳。`AdminNavigation` 和 `ThemeToggle` 直接作用在导航和按钮上。完整名称与组合方式见[官方组件库](../apps/web/scripts/theme-starter/COMPONENTS.md)及 [UI 导出](../apps/web/src/theme-sdk/ui.ts)。
+
+## 4. 样式、语言与安全
+
+- `useTheme()` 返回 `id`、`surface`（front/admin）、`language`、`dark`、`preview`。预览 iframe 有独立尺寸和配色，使用 Hook 和 CSS 媒体查询，别从父窗口猜测。不要在预览中触发写入、请求或统计上报。
+- `useThemeText()` 接收现有词条或三语对象。示例复用「运行概览」。新词条须与维护者一起登记到宿主的 [ui-translations.json](../apps/web/src/lib/ui-translations.json)，并在开发副本同步；归档不包含该字典。仓库多语言检查还会扫描 TSX 中的中文常量。显式翻译的内容按需加 `data-lanqin-i18n-ignore`。不翻译文件名、地址、邮件主题或正文。
+- 所有主题共享样式表。CSS 选择器必须限定到当前主题 ID；优先使用 [经典配色变量](../apps/web/src/themes/classic/styles.css) 和 Tailwind 语义色。颜色变量是 HSL 通道，不带 `hsl()`。使用完整的工具类字符串，不动态拼接。检查浅深色、键盘焦点、长标题与滚动；分栏常需 `min-h-0` 和 `min-w-0`。
+- 使用 [shadcn 规范](../apps/web/SHADCN_RULES.md)要求的组件，保留可访问名称、表单标签和键盘操作。主题控件不代表授权。不要访问凭据、原始邮件 HTML、附件内容或浏览器会话，不要接管登录提交、绕过邮件沙箱、外传数据或加载远程脚本。
+- **审查后才能运行**。原生主题与主应用同权限，静态导入的模块即使未被选中也可能执行顶层代码。类型、预览 iframe 和错误边界都不是不可信插件沙箱。不要直接运行陌生工程的安装或构建脚本。
+
+## 5. 检查、打包、交付
+
+在独立工程根目录运行：
+
+```sh
+pnpm run check
+pnpm build
+tar -tzf dist/react-theme-source.tar.gz
+pnpm preview
+```
+
+`pnpm run check` 检查组件规范和 TypeScript；`pnpm build` 会重复检查、构建 Studio，并用系统 tar 生成 **`dist/react-theme-source.tar.gz`**。`pnpm preview` 只预览构建结果，停止服务用 Ctrl+C。不要把 Studio 的 `dist` 部署为邮箱。
+
+归档根目录应直接包含 `index.tsx`、`views.tsx`、`ink.css`。只打包 `src/themes/ink/` 下的 `.ts`、`.tsx` 和 `.css` 文件。文件和子目录名必须以英文字母、数字或下划线开头，后续允许这些字符及点和短横线；不支持符号链接、隐藏文件、图片、字体、JSON 或其他扩展名。主题目录内未使用的源码也会进入归档，交付前检查清单。
+
+提交给维护者：源码或源码归档、主题 ID 与版本、所支持区域、目标仓库提交、需要新增的词条、使用合成数据的截图和验证结果。不要附带依赖目录、账号、真实邮件或密钥。
+
+## 6. 维护者集成与验收
+
+1. 在隔离目录检查文件列表、路径、导入、模块顶层副作用、网络请求和 CSS 作用域。拒绝未知脚本、任意路径和不必要的依赖。只复制审查过的主题源码。
+2. 在**邮箱仓库**创建 `apps/web/src/themes/my-desk/`，将上述三个文件直接放进去。不要覆盖已有 `ink` 目录。保留入口里的相对导入。
+3. 修改 [apps/web/src/themes/native.ts](../apps/web/src/themes/native.ts)。将 import 放在导入区，更新现有注册调用，不要再创建一份注册表：
+
+```diff
++import desk from "./my-desk"
+
+-export const nativeThemes = createThemeRegistry(classic, [workbench, minimal, ink])
++export const nativeThemes = createThemeRegistry(classic, [workbench, minimal, ink, desk])
+```
+
+4. 回到仓库根目录执行：
+
+```sh
+pnpm install --frozen-lockfile --filter lanqin-email-web...
+pnpm --dir apps/web run check
+```
+
+完整检查包括 shadcn、三语言检查与测试、ESLint、Prettier、主题测试、TypeScript 和 Vite。只运行 `pnpm --dir apps/web run check:themes` 不能替代完整检查。
+
+5. 在隔离实例部署包含该主题的 **Web 构建**，与匹配版本的 API 一起验证。主题中心不会扫描服务器目录。打开「系统设置 → 外观 → 主题中心」，先预览，再选中 My Desk，点击「应用主题」。分别应用前后台，或两侧都选中后点击「同时应用到前后台」。新开页面或刷新查看效果。
+
+| 验收场景 | 至少检查 |
+| --- | --- |
+| 登录、注册、个人中心 | 未覆盖页面继承经典；原有表单、验证、语言和返回路径可用 |
+| 本地、外部、共享邮箱 | 文件夹和账户切换、搜索、写信、星标；只读共享不能获得发送或整理权限 |
+| 桌面、紧凑、手机 | 分栏、长标题、单列阅读、底栏、返回、键盘焦点、三种语言和深浅色 |
+| 正文与附件 | HTML 仍在隔离 iframe 中；分别验证预览内容和下载结果、拒绝访问、失败与关闭 |
+| 管理与恢复 | 只读管理员能预览但不能保存；导航按权限过滤；已打开的编辑页面不因远端更改重挂载 |
+
+## 7. 故障排查和回退
+
+| 现象 | 先检查 |
+| --- | --- |
+| 创建时报 `EEXIST` 或 `ENOENT` | 换一个不存在的目标目录，确认父目录已存在、路径从 apps/web 解析。不要覆盖已有工程 |
+| 找不到 `@lanqin/theme-ui` | 使用生成工程的 tsconfig 与 Vite 别名，确认当前目录正确；不要去 npm 安装同名包 |
+| 预览正常，主项目检查失败 | 检查三语词条、ESLint 和 Prettier；独立工程的检查范围更小。把组件和注册入口拆到不同文件 |
+| 只有前台或只有后台选项 | 检查 `front`、`admin` 是否声明、注册键的大小写和部署版本；开发页也只展示支持的区域 |
+| 组件报位置错误或视图回退 | 核对最近的注册视图。例如正文属于 `messageDetail`，不是 `reader`。不要手动调用注册组件或嵌套相同内容 |
+| 页面未变化或样式串到别处 | 检查静态导入、ID、CSS 作用域、当前阅读模式和浏览器加载的构建；先保存草稿再刷新 |
+| 找不到 tar 或无法打包 | 确认终端可执行 `tar --version`，检查源目录名、文件类型、符号链接和 `index.tsx` |
+
+需要临时恢复时访问 `/admin?section=settings&tab=appearance&layout=classic`。此参数不改数据库，也不跳过登录和授权。永久移除前，在使用该主题的两侧分别恢复经典，再删除注册项、导入和源码并重新构建。若模块导入失败导致整个应用无法启动，应回退已验证的 Web 构建。详见[管理与恢复](layouts.md)。
