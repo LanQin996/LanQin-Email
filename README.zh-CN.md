@@ -12,7 +12,9 @@
 ![Dovecot](https://img.shields.io/badge/Dovecot-4B8BBE)
 ![Rspamd](https://img.shields.io/badge/Rspamd-FFD045)
 
-LanQin Email 是一个自建邮箱 Webmail 全栈方案：前端使用 React + TypeScript + shadcn/ui，后端使用 Go + SQLite，部署时可用单容器集成 API、Web、Nginx、Postfix、Dovecot、Rspamd。
+LanQin Email 是一套可自托管的邮箱系统。前端使用 React 和 TypeScript，后端使用 Go，邮件服务由 Postfix、Dovecot 和 Rspamd 组成。默认使用 SQLite，也可选择 PostgreSQL 或 MySQL。
+
+[快速开始](#快速开始) · [部署指南](./deploy/README.md) · [React 主题](#react-主题) · [开放 API](./docs/API.md) · [加密备份](./docs/backup.md) · [开发与验证](#开发与验证)
 
 交流群组：[Telegram 群组](https://t.me/+EhII7MSyi3QwNDQ5)
 
@@ -22,7 +24,8 @@ LanQin Email 是一个自建邮箱 Webmail 全栈方案：前端使用 React + T
 - **邮箱增强**：联系人、签名、收件规则（包括收件后自动转发）、发件人黑名单、邮件统计、归档已读、清空回收站/垃圾邮件。
 - **多域名/多邮箱**：域名管理、DKIM 密钥生成、DNS 记录展示与检测、邮箱账号、地址别名投递（不是用户收件后的自动转发）、无人收件开关。
 - **账号与权限**：邮箱密码登录、Linux.do OAuth2 SSO、会话管理（改密码会撤销其他会话；管理员重置密码会撤销全部会话并停用该用户的 API Token）、TOTP 两步验证（关闭需验证当前密码）、Cloudflare Turnstile、用户自助申请邮箱、权限组/RBAC，并可按权限组限制附件大小、发信频率与邮箱数量。
-- **管理员面板**：概览清单、用户/权限组/域名/邮箱/别名/全部邮件管理、系统设置、邮件模板、SMTP 测试。
+- **邮箱接入**：在本地邮箱、只读共享邮箱和外部 IMAP 账户间切换。外部账户可选择本地同步或远程直连。
+- **管理后台**：管理用户、权限组、域名、邮箱、别名、邮件及系统设置，配置邮件模板、测试 SMTP。邮箱前台和管理后台可以分别预览、应用 React 主题。
 - **邮件服务栈**：Postfix 投递、Dovecot IMAP/POP3、Rspamd 反垃圾与 DKIM 签名、Maildir 到 SQLite 同步。
 - **部署友好**：默认 all-in-one 单容器，也提供多容器 stack 方便调试 Postfix/Dovecot/Rspamd。
 
@@ -36,23 +39,40 @@ LanQin Email 是一个自建邮箱 Webmail 全栈方案：前端使用 React + T
 | ![管理后台系统概览](./docs/screenshots/admin-preview.png) | ![第三方客户端配置](./docs/screenshots/client-preview.png) |
 | 管理用户、权限组、域名、邮箱、别名、系统设置与发送审计。 | 一键查看 IMAP / POP3 / SMTP 服务器、端口、安全方式与账号信息。 |
 
+## React 主题
+
+**想切换现有主题？** 进入「系统设置 → 外观 → 主题中心」，用示例数据预览，应用后重新打开对应页面。经典、工作台和墨笺支持前后台，极简收件箱仅供前台使用。详见[管理与恢复指南](./docs/layouts.md)。
+
+**想开发自己的主题？** 用 React 和 TSX 编写界面，不必启动 Go、数据库或邮件服务。准备好 Node.js 22.12+ 和 pnpm 10.28.2，在仓库根目录运行以下命令，脚手架会在仓库旁新建独立工程：
+
+```sh
+pnpm --dir apps/web run create:theme ../../../my-lanqin-theme
+cd ../my-lanqin-theme
+pnpm install
+pnpm dev
+```
+
+打开 Vite 输出的本地地址，点击「官方组件库 → front.reader」复制示例，或直接编辑 `src/themes/ink/views.tsx`。只需实现想改的视图，邮件操作由主程序提供。**主题以源码形式提交审查，随 Web 构建发布，不在后台上传执行。**
+
+[主题开发完整指南](./docs/themes.md) · [官方组件速查](./apps/web/scripts/theme-starter/COMPONENTS.md) · [墨笺源码](./apps/web/src/themes/ink/) · [English guide](./docs/themes.en.md)
+
 ## 目录结构
 
 ```text
 .
-├── apps/api              # Go API、SQLite schema、邮件同步与业务逻辑
-├── apps/web              # React/Vite Webmail 与管理后台
-├── deploy                # Docker Compose、镜像构建、Postfix/Dovecot/Rspamd 配置
-└── .github/workflows     # Docker 镜像发布流水线
+├── apps/api              # Go API、数据库支持和邮件处理
+├── apps/web              # React/Vite 邮箱、管理界面、主题 SDK 和脚手架
+├── deploy                # Compose 配置、镜像构建和邮件服务配置
+├── docs                  # API、部署、主题开发和备份指南
+└── .github/workflows     # 持续集成和发布工作流
 ```
 
 ## 环境要求
 
 ### 开发环境
 
-- Go 1.27+
-- Node.js 20+
-- pnpm 10.28.2（可通过 corepack 启用）
+- API：Go 1.27.3 或更高版本，以 [go.mod](./apps/api/go.mod) 为准。
+- Web 和主题开发：Node.js 20.19.x 或 22.12+、pnpm 10.28.2。独立主题工程打包还需要系统 `tar` 命令。
 
 ### 部署环境
 
@@ -98,7 +118,8 @@ pnpm run dev
 
 ```bash
 cd deploy
-cp .env.example .env
+# 仅首次创建，保留已有配置
+if [ ! -e .env ]; then cp .env.example .env; fi
 # 修改 .env：域名、访问地址、管理员邮箱、管理员密码等
 docker compose pull
 docker compose up -d
@@ -239,25 +260,17 @@ SMTP 每日额度按**收件人数**扣减，一封发给 10 个地址的邮件�
 
 外部系统应使用版本化的 `/api/open/v1` 接口和带 scope 的 API Token。详细说明见 [API 文档](docs/API.md)，机器可读契约见 [OpenAPI 3.1](docs/openapi.json)。发信支持幂等键；最终投递事件可通过签名入口写入，全部状态变化也可通过可靠的签名 webhook outbox 主动推送。
 
-## 界面主题
-
-管理员可在「系统设置 → 外观 → 主题中心」预览和选择已构建的前后台 React 主题。开发者可使用 [React Theme SDK 与脚手架](./docs/themes.md) 在合成数据上编写、调试 TSX 组件。主题源码经过审查后随 Web 构建发布，不在后台安装或运行外部代码。
-
 ## 开发与验证
 
+从仓库根目录开始。以下 Bash 命令在子 Shell 中执行 API 检查，不会改变后续 Web 命令的工作目录。
+
 ```bash
-# API 测试
-cd apps/api
-go test ./...
-
-# Web 检查与构建
-cd apps/web
-pnpm run check
-
-# 单容器源码构建验证
-cd deploy
-docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+(cd apps/api && gofmt -l . && go vet ./... && go test ./...)
+pnpm install --frozen-lockfile --filter lanqin-email-web...
+pnpm --dir apps/web run check
 ```
+
+`gofmt -l .` 不应输出文件名。Web 完整检查包括组件规范、多语言、ESLint、格式、主题测试、TypeScript 和生产构建。需要验证 Docker 源码构建时，请使用独立的测试环境和配置，参阅[部署指南](./deploy/README.md)。
 
 ## 生产注意事项
 
