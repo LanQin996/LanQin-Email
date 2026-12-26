@@ -4,7 +4,7 @@
 
 ## 启动
 
-使用 Node.js 20.19.x 或 22.12+、pnpm 10.28.2 和系统 `tar`。进入包含 `package.json` 的独立工程目录执行：
+使用 Node.js 24 LTS、pnpm 10.34.10 和系统 `tar`。进入包含 `package.json` 的独立工程目录执行：
 
 ```text
 pnpm install

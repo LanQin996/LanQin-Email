@@ -5,6 +5,9 @@ on:
     - cron: '0 0 * * 1' # 每周一运行
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   check-dependencies:
     runs-on: ubuntu-latest
@@ -21,21 +24,22 @@ jobs:
         run: |
           cd apps/api
           go install golang.org/x/vuln/cmd/govulncheck@latest
-          govulncheck ./...
+          for arch in amd64 arm64; do
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 govulncheck ./...
+          done
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
 
       - name: Enable pnpm
         run: corepack enable
 
       - name: Install pnpm
-        run: corepack prepare pnpm@10.28.2 --activate
+        run: corepack prepare pnpm@10.34.10 --activate
 
       - name: Check npm vulnerabilities
         run: |
-          cd apps/web
-          pnpm install
+          pnpm install --frozen-lockfile --filter lanqin-email-web...
           pnpm audit --audit-level moderate

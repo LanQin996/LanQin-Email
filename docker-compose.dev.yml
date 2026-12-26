@@ -8,7 +8,7 @@ services:
       context: .
       dockerfile: Dockerfile.dev
       cache_from:
-        - golang:1.27.3-bookworm
+        - golang:1.27.5-bookworm
     container_name: lanqin-api-dev
     working_dir: /workspace/apps/api
     volumes:
@@ -46,7 +46,7 @@ services:
 
   # Web 前端服务 - Vite 开发服务器
   web:
-    image: node:20-bookworm-slim
+    image: node:24-bookworm-slim
     container_name: lanqin-web-dev
     working_dir: /workspace/apps/web
     volumes:
@@ -63,7 +63,7 @@ services:
     command: >
       sh -c "
         corepack enable &&
-        corepack prepare pnpm@10.28.2 --activate &&
+        corepack prepare pnpm@10.34.10 --activate &&
         pnpm install &&
         pnpm run dev
       "

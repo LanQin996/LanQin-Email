@@ -2,9 +2,9 @@
 
 ## 前置要求
 
-- Go 1.27+
-- Node.js 20+
-- pnpm 10.28.2 (通过 corepack 启用)
+- Go 1.27.5+
+- Node.js 24 LTS
+- pnpm 10.34.10 (通过 corepack 启用)
 - Docker 和 Docker Compose (用于部署测试)
 
 ## 快速开始
@@ -34,7 +34,7 @@ go run ./cmd/server
 ```bash
 cd apps/web
 corepack enable
-corepack prepare pnpm@10.28.2 --activate
+corepack prepare pnpm@10.34.10 --activate
 pnpm install
 pnpm run dev
 ```

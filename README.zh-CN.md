@@ -43,7 +43,7 @@ LanQin Email 是一套可自托管的邮箱系统。前端使用 React 和 TypeS
 
 **想切换现有主题？** 进入「系统设置 → 外观 → 主题中心」，用示例数据预览，应用后重新打开对应页面。经典、工作台和墨笺支持前后台，极简收件箱仅供前台使用。详见[管理与恢复指南](./docs/layouts.md)。
 
-**想开发自己的主题？** 用 React 和 TSX 编写界面，不必启动 Go、数据库或邮件服务。准备好 Node.js 22.12+ 和 pnpm 10.28.2，在仓库根目录运行以下命令，脚手架会在仓库旁新建独立工程：
+**想开发自己的主题？** 用 React 和 TSX 编写界面，不必启动 Go、数据库或邮件服务。准备好 Node.js 24 LTS 和 pnpm 10.34.10，在仓库根目录运行以下命令，脚手架会在仓库旁新建独立工程：
 
 ```sh
 pnpm --dir apps/web run create:theme ../../../my-lanqin-theme
@@ -71,8 +71,8 @@ pnpm dev
 
 ### 开发环境
 
-- API：Go 1.27.3 或更高版本，以 [go.mod](./apps/api/go.mod) 为准。
-- Web 和主题开发：Node.js 20.19.x 或 22.12+、pnpm 10.28.2。独立主题工程打包还需要系统 `tar` 命令。
+- API：Go 1.27.5 或更高版本，以 [go.mod](./apps/api/go.mod) 为准。
+- Web 和主题开发：Node.js 24 LTS、pnpm 10.34.10。独立主题工程打包还需要系统 `tar` 命令。
 
 ### 部署环境
 
@@ -100,7 +100,7 @@ go run ./cmd/server
 ```bash
 cd apps/web
 corepack enable
-corepack prepare pnpm@10.28.2 --activate
+corepack prepare pnpm@10.34.10 --activate
 pnpm install
 pnpm run dev
 ```

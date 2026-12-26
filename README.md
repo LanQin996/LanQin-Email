@@ -43,7 +43,7 @@ Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 
 **Choosing a theme?** Open **System settings → Appearance → Theme center**. Preview with sample data before applying a theme. Reopen the relevant area to see the change. Classic, Workbench and Ink support both areas; Minimal inbox is for webmail only. [Administration and recovery (中文)](./docs/layouts.md)
 
-**Building a theme?** Work in React and TSX without running Go, a database or a mail server. With Node.js 22.12+ and pnpm 10.28.2, run these commands from the repository root to create a new sibling project:
+**Building a theme?** Work in React and TSX without running Go, a database or a mail server. With Node.js 24 LTS and pnpm 10.34.10, run these commands from the repository root to create a new sibling project:
 
 ```sh
 pnpm --dir apps/web run create:theme ../../../my-lanqin-theme
@@ -71,8 +71,8 @@ Open the local URL printed by Vite. Start with **Component library → front.rea
 
 ### Development
 
-- API: Go 1.27.3 or later (see [go.mod](./apps/api/go.mod)).
-- Web and theme studio: Node.js 20.19.x or 22.12+ and pnpm 10.28.2. The standalone theme build also uses the system `tar` command.
+- API: Go 1.27.5 or later (see [go.mod](./apps/api/go.mod)).
+- Web and theme studio: Node.js 24 LTS and pnpm 10.34.10. The standalone theme build also uses the system `tar` command.
 
 ### Deployment
 
@@ -100,7 +100,7 @@ Frontend (new terminal):
 ```bash
 cd apps/web
 corepack enable
-corepack prepare pnpm@10.28.2 --activate
+corepack prepare pnpm@10.34.10 --activate
 pnpm install
 pnpm run dev
 ```

@@ -8,7 +8,7 @@ Build **My Desk**: a split reader with a 36% message list, a bottom bar on phone
 
 ## 1. Start the studio
 
-Use Node.js 20.19.x or 22.12+, pnpm 10.28.2 and a system `tar` command for packaging. The studio requires no API, database or mail server. Generate the project from the revision you plan to deploy.
+Use Node.js 24 LTS, pnpm 10.34.10 and a system `tar` command for packaging. The studio requires no API, database or mail server. Generate the project from the revision you plan to deploy.
 
 Run from the repository root. The destination must not exist, and its parent directory must already exist.
 
