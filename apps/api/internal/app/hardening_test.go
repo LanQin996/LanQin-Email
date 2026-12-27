@@ -835,3 +835,26 @@ func TestDeploymentCSPAllowsTurnstile(t *testing.T) {
 		})
 	}
 }
+
+func TestDeploymentSPAStaticAssets(t *testing.T) {
+	t.Parallel()
+	comments := regexp.MustCompile(`(?m)#.*$`)
+	for _, name := range []string{"nginx/web.conf", "all-in-one/nginx.conf"} {
+		t.Run(name, func(t *testing.T) {
+			content, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "deploy", name))
+			if err != nil {
+				t.Fatal(err)
+			}
+			config := strings.Join(strings.Fields(comments.ReplaceAllString(string(content), "")), " ")
+			for _, rule := range []string{
+				"location ^~ /assets/ { try_files $uri =404; }",
+				"location = /index.html { expires -1; }",
+				"location / { try_files $uri $uri/ /index.html; }",
+			} {
+				if !strings.Contains(config, rule) {
+					t.Errorf("missing SPA routing rule: %s", rule)
+				}
+			}
+		})
+	}
+}

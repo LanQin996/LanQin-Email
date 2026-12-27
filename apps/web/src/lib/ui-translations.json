@@ -5856,5 +5856,7 @@
     "zh-TW": "深色預覽",
     "en": "Dark preview"
   },
+  "页面加载失败": { "zh-TW": "頁面載入失敗", "en": "Could not load this page" },
+  "使用经典主题打开": { "zh-TW": "使用經典主題開啟", "en": "Open with Classic" },
   "示例邮件": { "zh-TW": "示例郵件", "en": "Sample message" }
 }
