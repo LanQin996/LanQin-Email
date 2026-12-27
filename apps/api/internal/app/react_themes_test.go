@@ -134,6 +134,9 @@ func uploadThemeFixture(t *testing.T, c *testClient, raw []byte) themeInfo {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if c.cookie == nil {
+		t.Fatal("missing admin session cookie for theme upload")
+	}
 	req.AddCookie(c.cookie)
 	req.Header.Set("Content-Type", "application/zip")
 	res, err := http.DefaultClient.Do(req)

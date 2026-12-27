@@ -28,11 +28,13 @@ func TestExternalDatabaseContract(t *testing.T) {
 			}
 			dataDir := t.TempDir()
 			cfg := Config{
-				DBDriver:      tt.driver,
-				DBDSN:         dsn,
-				DataDir:       dataDir,
-				AdminEmail:    "admin@contract.test",
-				AdminPassword: "ContractPassword123!",
+				CookieName:      "lanqin_test",
+				SessionTTLHours: 24,
+				DBDriver:        tt.driver,
+				DBDSN:           dsn,
+				DataDir:         dataDir,
+				AdminEmail:      "admin@contract.test",
+				AdminPassword:   "ContractPassword123!",
 			}
 
 			a, err := New(cfg, slog.New(slog.NewTextHandler(os.Stderr, nil)))
