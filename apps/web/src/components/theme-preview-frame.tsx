@@ -2,6 +2,7 @@ import * as React from "react"
 import { createPortal } from "react-dom"
 import { ThemeContext, type Surface } from "@lanqin/theme-sdk"
 import { uiText, useLanguage } from "@/lib/language"
+import { themeAssets } from "@/themes/native"
 
 type Props = {
   mobile: boolean
@@ -50,7 +51,7 @@ export function ThemePreviewFrame({ mobile, dark, id, surface, children }: Props
     const root = doc.documentElement
     root.lang = language
     root.classList.toggle("dark", dark)
-    root.dataset.lanqinTheme = id
+    root.dataset.lanqinTheme = themeAssets(id)?.themeId ?? id
   }, [doc, language, dark, id])
 
   return (
@@ -80,7 +81,10 @@ export function ThemePreviewFrame({ mobile, dark, id, surface, children }: Props
       />
       {doc &&
         createPortal(
-          <ThemeContext.Provider value={{ id, surface, language, dark, preview: true }}>
+          <ThemeContext.Provider
+            value={{ id: themeAssets(id)?.themeId ?? id, surface, language, dark, preview: true }}
+          >
+            {themeAssets(id)?.css && <style>{themeAssets(id)?.css}</style>}
             {children}
           </ThemeContext.Provider>,
           doc.body

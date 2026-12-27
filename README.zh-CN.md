@@ -52,7 +52,7 @@ pnpm install
 pnpm dev
 ```
 
-打开 Vite 输出的本地地址，点击「官方组件库 → front.reader」复制示例，或直接编辑 `src/themes/ink/views.tsx`。只需实现想改的视图，邮件操作由主程序提供。**主题以源码形式提交审查，随 Web 构建发布，不在后台上传执行。**
+打开 Vite 输出的本地地址，点击「官方组件库 → front.reader」复制示例，或直接编辑 `src/themes/ink/views.tsx`。只需实现想改的视图，邮件操作由主程序提供。审查后的源码可随 Web 构建发布。**尚未发布：** 配置可信公钥后，超级管理员也可上传原生 React 签名 ZIP 或从公开 GitHub Release 安装，再预览并应用。
 
 [主题开发完整指南](./docs/themes.md) · [官方组件速查](./apps/web/scripts/theme-starter/COMPONENTS.md) · [墨笺源码](./apps/web/src/themes/ink/) · [English guide](./docs/themes.en.md)
 

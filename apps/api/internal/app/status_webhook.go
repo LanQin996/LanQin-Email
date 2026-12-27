@@ -180,12 +180,16 @@ func (a *App) validatedStatusWebhookURL(ctx context.Context) (*url.URL, error) {
 }
 
 func (a *App) statusWebhookDialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	if a.cfg.StatusWebhookAllowPrivateHosts {
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, address)
+	}
+	return dialPublicHost(ctx, network, address)
+}
+
+func dialPublicHost(ctx context.Context, network, address string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, err
-	}
-	if a.cfg.StatusWebhookAllowPrivateHosts {
-		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, address)
 	}
 	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
 	if err != nil {

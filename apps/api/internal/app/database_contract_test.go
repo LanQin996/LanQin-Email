@@ -28,11 +28,13 @@ func TestExternalDatabaseContract(t *testing.T) {
 			}
 			dataDir := t.TempDir()
 			cfg := Config{
-				DBDriver:      tt.driver,
-				DBDSN:         dsn,
-				DataDir:       dataDir,
-				AdminEmail:    "admin@contract.test",
-				AdminPassword: "ContractPassword123!",
+				CookieName:      "lanqin_test",
+				SessionTTLHours: 24,
+				DBDriver:        tt.driver,
+				DBDSN:           dsn,
+				DataDir:         dataDir,
+				AdminEmail:      "admin@contract.test",
+				AdminPassword:   "ContractPassword123!",
 			}
 
 			a, err := New(cfg, slog.New(slog.NewTextHandler(os.Stderr, nil)))
@@ -44,6 +46,7 @@ func TestExternalDatabaseContract(t *testing.T) {
 			}
 			assertExternalDatabaseContract(t, a)
 			t.Run("site appearance layouts", func(t *testing.T) { assertUILayoutDatabaseContract(t, a) })
+			t.Run("signed React themes", func(t *testing.T) { assertThemeLifecycle(t, a) })
 			t.Run("site appearance branding", func(t *testing.T) { assertSiteBrandingDatabaseContract(t, a) })
 			t.Run("encrypted backup destinations", func(t *testing.T) {
 				assertBackupDestinationDatabaseContract(t, a)

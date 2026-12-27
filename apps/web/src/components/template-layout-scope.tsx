@@ -7,6 +7,8 @@ import { CLASSIC_LAYOUT, resolveLayout, type LayoutSurface } from "@/themes/layo
 import { ThemeContext } from "@lanqin/theme-sdk"
 import { useLanguage } from "@/lib/language"
 import { resolveFrontTemplate } from "@/themes/layouts/front/registry"
+import { themeAssets } from "@/themes/native"
+import { isBundle, loadTheme } from "@/lib/react-themes"
 
 type LayoutSnapshot = { id: string }
 
@@ -71,26 +73,42 @@ function TemplateLayoutSession({
   const adminLayoutId = admin.data?.adminLayoutId
   const [language] = useLanguage()
   const dark = React.useSyncExternalStore(watchColorMode, isDark)
-  const availableLayout = React.useMemo(
-    () => ({
-      id: resolveLayout(surface === "front" ? frontLayoutId : adminLayoutId, surface),
-    }),
-    [adminLayoutId, frontLayoutId, surface]
-  )
+  const requested = surface === "front" ? frontLayoutId : adminLayoutId
 
   React.useLayoutEffect(() => {
-    if (!forceClassic && current.isFetchedAfterMount) {
-      setSnapshot((previous) => previous ?? (current.isError ? classicSnapshot : availableLayout))
+    if (forceClassic || snapshot || !current.isFetchedAfterMount) return
+    if (current.isError || !requested || !isBundle(requested)) {
+      setSnapshot(current.isError ? classicSnapshot : { id: resolveLayout(requested, surface) })
+      return
     }
-  }, [availableLayout, current.isError, current.isFetchedAfterMount, forceClassic])
+    let cancelled = false
+    void loadTheme(requested, surface).then(
+      () => {
+        if (!cancelled)
+          setSnapshot((previous) => previous ?? { id: resolveLayout(requested, surface) })
+      },
+      () => {
+        if (!cancelled) setSnapshot((previous) => previous ?? classicSnapshot)
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [requested, surface, snapshot, current.isError, current.isFetchedAfterMount, forceClassic])
   React.useEffect(() => {
     if (forceClassic || snapshot !== undefined) return
     // Bound the initial wait so slow preferences cannot block an entire page.
     const timer = window.setTimeout(() => {
-      setSnapshot((previous) => previous ?? availableLayout)
+      setSnapshot(
+        (previous) =>
+          previous ??
+          (requested && isBundle(requested)
+            ? classicSnapshot
+            : { id: resolveLayout(requested, surface) })
+      )
     }, initialSettingsWaitMs)
     return () => window.clearTimeout(timer)
-  }, [availableLayout, forceClassic, snapshot])
+  }, [requested, surface, forceClassic, snapshot])
 
   const active = forceClassic ? classicSnapshot : snapshot
   const context = React.useMemo(() => {
@@ -104,7 +122,7 @@ function TemplateLayoutSession({
   React.useLayoutEffect(() => {
     if (!active) return
     const root = document.documentElement
-    root.dataset.lanqinTheme = active.id
+    root.dataset.lanqinTheme = themeAssets(active.id)?.themeId ?? active.id
     return () => {
       delete root.dataset.lanqinTheme
     }
@@ -116,7 +134,16 @@ function TemplateLayoutSession({
     return <div className="min-h-svh bg-background" aria-hidden="true" />
   }
   return (
-    <ThemeContext.Provider value={{ id: active.id, surface, language, dark, preview: false }}>
+    <ThemeContext.Provider
+      value={{
+        id: themeAssets(active.id)?.themeId ?? active.id,
+        surface,
+        language,
+        dark,
+        preview: false,
+      }}
+    >
+      {themeAssets(active.id)?.css && <style>{themeAssets(active.id)?.css}</style>}
       <TemplateLayoutContext.Provider value={context}>{children}</TemplateLayoutContext.Provider>
     </ThemeContext.Provider>
   )

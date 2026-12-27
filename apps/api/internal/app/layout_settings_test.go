@@ -66,6 +66,11 @@ func TestUILayoutSettingsAccessAndPersistence(t *testing.T) {
 		t.Fatalf("delegated operator can read settings without settings.view: status=%d", status)
 	}
 	for _, client := range []*testClient{user, operator, reader} {
+		for _, suffix := range []string{"", "/releases", "/github"} {
+			if status := client.do(http.MethodPost, "/api/admin/react-themes"+suffix, nil, nil); status != http.StatusForbidden {
+				t.Fatalf("theme install without super admin: %d", status)
+			}
+		}
 		if status := client.do(http.MethodPost, path, layouts, nil); status != http.StatusForbidden {
 			t.Fatalf("POST without settings.update: status=%d", status)
 		}

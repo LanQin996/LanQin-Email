@@ -4,11 +4,11 @@
 
 Build **My Desk**: a split reader with a 36% message list, a bottom bar on phones and a custom admin overview. Everything else inherits Classic. LanQin still handles authentication, authorization, mail operations and isolated message rendering.
 
-**The deliverable is source code, not a runtime plugin.** Authors develop in a standalone project. Maintainers review the source and include it in the Web build. Admins then choose from bundled themes under **System settings → Appearance → Theme center**.
+Ship reviewed React source in the Web build or produce a signed ZIP (unreleased). Select themes under **System settings → Appearance → Theme center**.
 
 ## 1. Start the studio
 
-Use Node.js 24 LTS, pnpm 10.34.10 and a system `tar` command for packaging. The studio requires no API, database or mail server. Generate the project from the revision you plan to deploy.
+Use Node.js 24 LTS, pnpm 10.34.10 and a system `tar` command for source archives. The studio requires no API, database or mail server. Generate the project from the revision you plan to deploy.
 
 Run from the repository root. The destination must not exist, and its parent directory must already exist.
 
@@ -139,10 +139,10 @@ html[data-lanqin-theme="my-desk"].dark {
 | --- | --- |
 | `id` | Unique, at most 48 characters, matching `^[a-z][a-z0-9]*(-[a-z0-9]+)*$`. Built-ins use `classic`, `workbench`, `minimal` and `ink`. |
 | `name` | Non-empty string or an object with non-empty `zh-CN`, `zh-TW` and `en` names. A stable brand name can be a string. |
-| `version` | Non-empty string. Use semantic versions for releases. The server stores the selected ID, not versioned code. |
+| `version` | Non-empty string. Use semantic versions for releases. Settings reference the selected ID, not the version string. |
 | `front`, `admin` | Declare at least one non-empty area. Keys are case-sensitive. Pass component references, not JSX instances. The one boolean option is `front.iconNavigation`. |
 
-`defineTheme` validates metadata and slots. The host calls `createThemeRegistry` at startup. It merges overrides with Classic for each supported area. Omitted areas have no selection card. Optional slots such as avatars and bottom bars are not automatically added.
+`defineTheme` validates metadata and slots. The host calls `createThemeRegistry` at startup or when loading a signed package. It merges overrides with Classic for each supported area. Omitted areas have no selection card. Optional slots such as avatars and bottom bars are not automatically added.
 
 ### Choose the right view
 
@@ -175,6 +175,21 @@ Most host components render the supplied node directly. Passing `className` adds
 
 ## 5. Package and hand off
 
+### Signed ZIP (unreleased)
+
+Run these commands in the standalone project. Generate the Ed25519 key once; repeat only the second command for updates. Keep the private key outside the project. Never commit it or send it to the site.
+
+```sh
+pnpm run theme:keygen ../publisher.pem
+pnpm run theme:zip ../publisher.pem
+```
+
+Give `dist/<id>.zip` (1 MiB maximum) to a super admin or attach it to a public GitHub Release. GitHub’s automatic source ZIP is not installable. Verify the public key separately, set the printed `LANQIN_THEME_PUBLIC_KEYS` in the API environment (comma-separated Base64 SPKI keys), then restart the API or recreate its container. An empty value disables ZIP themes.
+
+In Theme center, a super admin can upload the ZIP or enter `owner/repo` and a tag (blank for the latest stable release), list assets and install one. **Even preview runs theme code with app privileges.** Review it first. Installation does not activate it. Settings viewers can preview; applying per area requires `admin.settings.update`. To roll back, select the previous package or Classic. A super admin can uninstall a package only after both areas stop using it.
+
+### Source handoff
+
 From the standalone project:
 
 ```sh
@@ -190,7 +205,7 @@ The archive should contain `index.tsx`, `views.tsx` and `ink.css` at its root. T
 
 Send maintainers the source or **`dist/react-theme-source.tar.gz`**, ID and version, supported areas, target repository revision, translation changes, screenshots with synthetic data and test results. Do not include dependencies, credentials or real mail.
 
-## 6. Integrate, verify and recover
+## 6. Integrate and verify a built-in theme
 
 1. Inspect the archive listing and review paths, imports, side effects, network access and CSS scope in isolation. Reject unsafe paths and unexpected files. Copy only reviewed sources.
 2. In the **mail repository**, create `apps/web/src/themes/my-desk/`. Place the three files directly inside. Keep the original Ink theme intact and preserve the relative imports.
@@ -199,8 +214,8 @@ Send maintainers the source or **`dist/react-theme-source.tar.gz`**, ID and vers
 ```diff
 +import desk from "./my-desk"
 
--export const nativeThemes = createThemeRegistry(classic, [workbench, minimal, ink])
-+export const nativeThemes = createThemeRegistry(classic, [workbench, minimal, ink, desk])
+-const builtIn = createThemeRegistry(classic, [workbench, minimal, ink])
++const builtIn = createThemeRegistry(classic, [workbench, minimal, ink, desk])
 ```
 
 4. From the repository root:
