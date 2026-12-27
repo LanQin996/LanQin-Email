@@ -5431,6 +5431,8 @@ function AccountHeader({
           variant="ghost"
           size="icon"
           className="size-8 rounded-md text-muted-foreground"
+          aria-label={uiText("个人中心")}
+          title={uiText("个人中心")}
           onClick={onSettings}
         >
           <Settings className="h-4 w-4" />

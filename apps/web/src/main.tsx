@@ -9,6 +9,9 @@ import { SiteTitleSync } from "@/components/site-title-sync"
 import { ProtectedLayout } from "@/components/protected-layout"
 import { AdminOnly } from "@/components/admin-only"
 import { TemplateLayoutScope } from "@/components/template-layout-scope"
+import { RouteFailure } from "@/components/route-failure"
+// Profile is reachable from every layout, including long-lived tabs across deploys.
+import { ProfilePage } from "@/pages/profile"
 import "./index.css"
 import "./themes/classic/styles.css"
 
@@ -23,9 +26,6 @@ const MailPage = React.lazy(() =>
 )
 const AdminPage = React.lazy(() =>
   import("@/pages/admin").then((module) => ({ default: module.AdminPage }))
-)
-const ProfilePage = React.lazy(() =>
-  import("@/pages/profile").then((module) => ({ default: module.ProfilePage }))
 )
 const NotFoundPage = React.lazy(() =>
   import("@/pages/not-found").then((module) => ({ default: module.NotFoundPage }))
@@ -47,20 +47,25 @@ const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 10_000 } },
 })
 const router = createBrowserRouter([
-  { path: "/login", element: publicFrontPage(<LoginPage />) },
-  { path: "/register", element: publicFrontPage(<RegisterPage />) },
   {
-    path: "/",
-    element: <ProtectedLayout />,
+    errorElement: <RouteFailure />,
     children: [
-      { index: true, element: lazyPage(<MailPage />) },
-      { path: "mail", element: <Navigate to="/" replace /> },
-      { path: "mail/starred", element: <Navigate to="/" replace /> },
-      { path: "profile", element: lazyPage(<ProfilePage />) },
-      { path: "admin", element: <AdminOnly>{lazyPage(<AdminPage />)}</AdminOnly> },
+      { path: "/login", element: publicFrontPage(<LoginPage />) },
+      { path: "/register", element: publicFrontPage(<RegisterPage />) },
+      {
+        path: "/",
+        element: <ProtectedLayout />,
+        children: [
+          { index: true, element: lazyPage(<MailPage />) },
+          { path: "mail", element: <Navigate to="/" replace /> },
+          { path: "mail/starred", element: <Navigate to="/" replace /> },
+          { path: "profile", element: <ProfilePage /> },
+          { path: "admin", element: <AdminOnly>{lazyPage(<AdminPage />)}</AdminOnly> },
+        ],
+      },
+      { path: "*", element: lazyPage(<NotFoundPage />) },
     ],
   },
-  { path: "*", element: lazyPage(<NotFoundPage />) },
 ])
 
 initializeColorMode()

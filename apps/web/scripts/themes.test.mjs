@@ -31,6 +31,77 @@ const classic = defineTheme({
 })
 const theme = { id: "desk", name: "My Desk", version: "1.0.0", front: { login: custom } }
 
+// Long-lived tabs must not need a new profile chunk after a theme switch.
+const entry = ts.createSourceFile(
+  "main.tsx",
+  readFileSync(new URL("../src/main.tsx", import.meta.url), "utf8"),
+  ts.ScriptTarget.Latest
+)
+
+function findNode(node, matches) {
+  if (matches(node)) return node
+  return ts.forEachChild(node, (child) => findNode(child, matches))
+}
+
+function routeField(route, key) {
+  return route.properties.find((p) => ts.isPropertyAssignment(p) && p.name.text === key)
+    ?.initializer
+}
+
+function jsxName(node) {
+  if (!node) return
+  const element = ts.skipParentheses(node)
+  if (ts.isJsxElement(element)) return element.openingElement.tagName.text
+  if (ts.isJsxSelfClosingElement(element)) return element.tagName.text
+}
+
+test("profile renders the statically imported page without a lazy route or dynamic import", () => {
+  const isProfile = (path) => /\/pages\/profile(?:\.tsx)?$/.test(path)
+  const clause = entry.statements.find(
+    (s) => ts.isImportDeclaration(s) && isProfile(s.moduleSpecifier.text)
+  )?.importClause
+  assert.ok(clause && !clause.isTypeOnly, "profile needs a static value import")
+  const bindings = clause.namedBindings
+  assert.ok(bindings && ts.isNamedImports(bindings))
+  const page = bindings.elements.find(
+    (item) => !item.isTypeOnly && (item.propertyName ?? item.name).text === "ProfilePage"
+  )
+  assert.ok(page, "missing ProfilePage import")
+  const dynamic = findNode(
+    entry,
+    (n) =>
+      ts.isCallExpression(n) &&
+      n.expression.kind === ts.SyntaxKind.ImportKeyword &&
+      isProfile(n.arguments[0]?.text)
+  )
+  assert.equal(dynamic, undefined, "profile must not use import()")
+  const { profile } = profileRoutes()
+  assert.equal(routeField(profile, "lazy"), undefined)
+  assert.equal(jsxName(routeField(profile, "element")), page.name.text)
+})
+
+function profileRoutes() {
+  const router = findNode(
+    entry,
+    (n) => ts.isCallExpression(n) && n.expression.text === "createBrowserRouter"
+  )
+  const roots = router?.arguments[0]
+  assert.ok(roots && ts.isArrayLiteralExpression(roots), "missing browser routes")
+  for (const root of roots.elements) {
+    const profile = findNode(
+      root,
+      (n) => ts.isObjectLiteralExpression(n) && /^\/?profile$/.test(routeField(n, "path")?.text)
+    )
+    if (profile) return { root, profile }
+  }
+  assert.fail("missing /profile route")
+}
+
+test("the root route containing profile handles failures with RouteFailure", () => {
+  const { root } = profileRoutes()
+  assert.equal(jsxName(routeField(root, "errorElement")), "RouteFailure")
+})
+
 test("partial themes inherit classic slots without mutating the classic registry", () => {
   const registry = createThemeRegistry(classic, [theme])
   assert.equal(registry.front("desk").login, custom)
