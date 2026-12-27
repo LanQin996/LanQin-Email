@@ -4,11 +4,11 @@
 
 本指南用一个可运行的 **My Desk** 主题走完开发流程：桌面使用 36% 宽的邮件列表，手机显示底部导航，后台重排概览。其余视图继承经典主题。主程序继续负责登录、权限、数据请求、收发、附件和正文隔离。
 
-**交付物是 React 源码，不是后台安装包。** 主题作者在独立工程中开发，维护者审查后将源码加入 Web 构建，管理员最后在主题中心启用。只想切换已内置的主题，请直接看[管理指南](layouts.md)。
+可将审查后的 React 源码内置到 Web 构建，也可生成签名 ZIP（尚未发布）。安装、切换与恢复见[管理指南](layouts.md)。
 
 ## 1. 启动独立开发工程
 
-准备 Node.js 24 LTS、pnpm 10.34.10。打包时需要系统命令 `tar`。无需启动 Go、数据库或邮件服务。为减少接口差异，请从计划部署的同一份仓库代码生成工程。
+准备 Node.js 24 LTS、pnpm 10.34.10。打包源码时需要系统命令 `tar`。无需启动 Go、数据库或邮件服务。为减少接口差异，请从计划部署的同一份仓库代码生成工程。
 
 **从仓库创建**：在仓库根目录执行。目标目录必须不存在，父目录必须已经存在。
 
@@ -144,7 +144,7 @@ html[data-lanqin-theme="my-desk"].dark {
 | `version` | 非空字符串，建议使用语义化版本。主题中心显示它；站点保存的是 ID，不按版本下载代码 |
 | `front` / `admin` | 至少声明一侧。声明的区域不能为空。键名区分大小写，值为组件引用而不是 JSX 实例；`iconNavigation` 是布尔值 |
 
-`defineTheme` 检查元数据和插槽。宿主在启动时通过 `createThemeRegistry` 注册，按区域将局部实现覆盖到经典实现上，主题作者不必调用它。没有声明的区域不会出现对应卡片。缺少可选插槽时沿用宿主默认行为，不会凭空生成头像或手机底栏。
+`defineTheme` 检查元数据和插槽。宿主在启动或加载签名包时通过 `createThemeRegistry` 注册，按区域将局部实现覆盖到经典实现上，主题作者不必调用它。没有声明的区域不会出现对应卡片。缺少可选插槽时沿用宿主默认行为，不会凭空生成头像或手机底栏。
 
 ### 从视图选择组件
 
@@ -176,6 +176,21 @@ html[data-lanqin-theme="my-desk"].dark {
 
 ## 5. 检查、打包、交付
 
+### 签名 ZIP（尚未发布）
+
+在独立工程根目录执行。首次生成 Ed25519 密钥，以后只运行第二条。私钥保存在工程外，不要提交、上传或交给站点。
+
+```sh
+pnpm run theme:keygen ../publisher.pem
+pnpm run theme:zip ../publisher.pem
+```
+
+将 `dist/<id>.zip`（最大 1 MiB）交给超级管理员，或作为公开 GitHub Release 的附件发布。不要使用 GitHub 自动生成的源码 ZIP。另行核对公钥，将首条命令输出的 `LANQIN_THEME_PUBLIC_KEYS` 配到 API 环境（Base64 SPKI，多个用逗号分隔），重启或重建 API 容器。留空禁用 ZIP 主题。
+
+在主题中心上传，或输入 `owner/repo` 和标签（留空取最新正式版），查询并安装指定附件。**签名不提供隔离，预览也会执行主题代码。** 仅预览已审查的主题。安装不会自动切换；有设置更新权限才能分区应用。回退时重新选择旧包或经典，两侧均停用后才能卸载。详见[管理指南](layouts.md)。
+
+### 源码交付
+
 在独立工程根目录运行：
 
 ```sh
@@ -191,7 +206,7 @@ pnpm preview
 
 提交给维护者：源码或源码归档、主题 ID 与版本、所支持区域、目标仓库提交、需要新增的词条、使用合成数据的截图和验证结果。不要附带依赖目录、账号、真实邮件或密钥。
 
-## 6. 维护者集成与验收
+## 6. 内置主题集成与验收
 
 1. 在隔离目录检查文件列表、路径、导入、模块顶层副作用、网络请求和 CSS 作用域。拒绝未知脚本、任意路径和不必要的依赖。只复制审查过的主题源码。
 2. 在**邮箱仓库**创建 `apps/web/src/themes/my-desk/`，将上述三个文件直接放进去。不要覆盖已有 `ink` 目录。保留入口里的相对导入。
@@ -200,8 +215,8 @@ pnpm preview
 ```diff
 +import desk from "./my-desk"
 
--export const nativeThemes = createThemeRegistry(classic, [workbench, minimal, ink])
-+export const nativeThemes = createThemeRegistry(classic, [workbench, minimal, ink, desk])
+-const builtIn = createThemeRegistry(classic, [workbench, minimal, ink])
++const builtIn = createThemeRegistry(classic, [workbench, minimal, ink, desk])
 ```
 
 4. 回到仓库根目录执行：

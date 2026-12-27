@@ -16,21 +16,42 @@ import {
   CLASSIC_LAYOUT,
   layoutCatalog,
   themeName,
-  resolveLayout,
-  supportsLayout,
   type LayoutSurface,
 } from "@/themes/layouts/catalog"
 import { LayoutPreviewDialog } from "./layout-preview-dialog"
+import { bundleKey, isBundle, listThemes, loadTheme } from "@/lib/react-themes"
+import { ThemeInstaller } from "./theme-installer"
 
 const labels = {
   front: { key: "frontLayoutId", label: "用户前台" },
   admin: { key: "adminLayoutId", label: "管理后台" },
 } as const
 
-export function LayoutSettingsCard({ canUpdate }: { canUpdate: boolean }) {
+export function LayoutSettingsCard({
+  canUpdate,
+  canInstall,
+}: {
+  canUpdate: boolean
+  canInstall: boolean
+}) {
   const [language] = useLanguage()
   const displayedAdminLayout = useTemplateLayout("admin")
   const client = useQueryClient()
+  const bundles = useQuery({
+    queryKey: bundleKey,
+    queryFn: listThemes,
+    retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+  })
+  const catalog = [
+    ...layoutCatalog.filter((item) => !isBundle(item.id)),
+    ...(bundles.data?.items ?? []),
+  ]
+  const supportsLayout = (id: string | undefined, surface: LayoutSurface) =>
+    catalog.some((item) => item.id === id && item.surfaces.includes(surface))
+  const resolveLayout = (id: string | undefined, surface: LayoutSurface) =>
+    id && supportsLayout(id, surface) ? id : CLASSIC_LAYOUT
   const current = useQuery({
     queryKey: managedLayoutsKey,
     queryFn: api.uiLayouts,
@@ -68,8 +89,17 @@ export function LayoutSettingsCard({ canUpdate }: { canUpdate: boolean }) {
     },
   })
 
-  const chosen = (surface: LayoutSurface) =>
-    selection[labels[surface].key] ?? resolveLayout(current.data?.[labels[surface].key], surface)
+  const openPreview = useMutation({
+    mutationFn: async (target: NonNullable<typeof preview>) => {
+      await loadTheme(target.id, "preview")
+      return target
+    },
+    onSuccess: (target) => setPreview(target),
+  })
+  const chosen = (surface: LayoutSurface) => {
+    const key = labels[surface].key
+    return resolveLayout(selection[key] ?? current.data?.[key], surface)
+  }
   const pair = chosen("front")
   const canApplyPair =
     pair === chosen("admin") &&
@@ -83,7 +113,20 @@ export function LayoutSettingsCard({ canUpdate }: { canUpdate: boolean }) {
         <CardTitle>{uiText("主题中心")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        {current.isPending && <p role="status">{uiText("正在加载主题设置")}</p>}
+        {bundles.isError && (
+          <div className="flex flex-wrap items-center gap-2">
+            <p role="alert">{uiText("无法加载已安装主题")}</p>
+            <Button type="button" variant="outline" onClick={() => void bundles.refetch()}>
+              {uiText("重试")}
+            </Button>
+          </div>
+        )}
+        {canInstall && bundles.data && current.data && (
+          <ThemeInstaller data={bundles.data} active={current.data} />
+        )}
+        {(current.isPending || bundles.isPending) && (
+          <p role="status">{uiText("正在加载主题设置")}</p>
+        )}
         {current.isError && (
           <div className="space-y-2">
             <p role="alert">{uiText("无法加载主题设置")}</p>
@@ -92,14 +135,14 @@ export function LayoutSettingsCard({ canUpdate }: { canUpdate: boolean }) {
             </Button>
           </div>
         )}
-        {current.data && (
+        {current.data && !bundles.isPending && (
           <>
             <div className="grid gap-4 xl:grid-cols-2">
               {(["front", "admin"] as const).map((surface) => {
                 const { key, label } = labels[surface]
                 const saved = current.data?.[key]
                 const fallback = resolveLayout(saved, surface)
-                const options = layoutCatalog.filter((item) => item.surfaces.includes(surface))
+                const options = catalog.filter((item) => item.surfaces.includes(surface))
                 const currentTheme = options.find((item) => item.id === fallback)!
                 const id = chosen(surface)
                 return (
@@ -116,7 +159,7 @@ export function LayoutSettingsCard({ canUpdate }: { canUpdate: boolean }) {
                         {themeName(currentTheme.name, language)} · {currentTheme.version}
                       </Badge>
                     </div>
-                    {saved !== fallback && (
+                    {!bundles.isPending && saved !== fallback && (
                       <p role="status">{uiText("当前主题未安装，已回退到经典主题")}</p>
                     )}
                     <div
@@ -147,6 +190,11 @@ export function LayoutSettingsCard({ canUpdate }: { canUpdate: boolean }) {
                             <Palette aria-hidden />
                           )}
                           <span data-lanqin-i18n-ignore>{themeName(item.name, language)}</span>
+                          {isBundle(item.id) && (
+                            <span data-lanqin-i18n-ignore>
+                              {"ZIP"} · {item.version} · {item.id.slice(4, 10)}
+                            </span>
+                          )}
                         </Button>
                       ))}
                     </div>
@@ -154,8 +202,9 @@ export function LayoutSettingsCard({ canUpdate }: { canUpdate: boolean }) {
                       <Button
                         type="button"
                         variant="outline"
+                        disabled={openPreview.isPending}
                         onClick={(event) =>
-                          setPreview({ surface, id, focusReturn: event.currentTarget })
+                          openPreview.mutate({ surface, id, focusReturn: event.currentTarget })
                         }
                       >
                         {uiText("预览主题")}
@@ -211,6 +260,8 @@ export function LayoutSettingsCard({ canUpdate }: { canUpdate: boolean }) {
           </>
         )}
         {update.isError && <p role="alert">{uiText("无法保存主题设置")}</p>}
+        {openPreview.isPending && <p role="status">{uiText("正在加载主题设置")}</p>}
+        {openPreview.isError && <p role="alert">{uiText("主题预览失败")}</p>}
         <Button asChild variant="link" className="flex h-auto w-fit whitespace-normal px-0">
           <a href="/admin?section=settings&tab=appearance&layout=classic">
             {uiText("以经典主题打开设置")}

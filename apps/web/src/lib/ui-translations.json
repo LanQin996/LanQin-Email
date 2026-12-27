@@ -1,4 +1,60 @@
 {
+  "无法加载已安装主题": {
+    "zh-TW": "無法載入已安裝佈景主題",
+    "en": "Could not load installed themes"
+  },
+  "签名不可用": { "zh-TW": "簽章無法使用", "en": "Signature unavailable" },
+  "安装与管理主题": { "zh-TW": "安裝與管理佈景主題", "en": "Install and manage themes" },
+  "请先配置受信任发布者公钥": {
+    "zh-TW": "請先設定受信任發行者公鑰",
+    "en": "Configure trusted publisher keys first:"
+  },
+  "原生主题可访问邮箱数据，仅安装已审查的可信代码。": {
+    "zh-TW": "原生佈景主題可存取信箱資料，僅安裝已審查的可信程式碼。",
+    "en": "Native themes can access mailbox data. Only install trusted, reviewed code."
+  },
+  "主题 ZIP（最大 1 MiB）": {
+    "zh-TW": "佈景主題 ZIP（上限 1 MiB）",
+    "en": "Theme ZIP (max 1 MiB)"
+  },
+  "请选择不超过 1 MiB 的 ZIP 文件": {
+    "zh-TW": "請選擇不超過 1 MiB 的 ZIP 檔案",
+    "en": "Choose a ZIP file up to 1 MiB"
+  },
+  "上传并安装": { "zh-TW": "上傳並安裝", "en": "Upload and install" },
+  "GitHub 公开仓库": { "zh-TW": "GitHub 公開儲存庫", "en": "Public GitHub repository" },
+  "版本标签（留空取最新正式版）": {
+    "zh-TW": "版本標籤（留空取得最新正式版）",
+    "en": "Tag (leave blank for latest release)"
+  },
+  "查询发布资源": { "zh-TW": "查詢發行資源", "en": "Find release assets" },
+  "正在查询发布资源": { "zh-TW": "正在查詢發行資源", "en": "Finding release assets…" },
+  "无法获取发布资源，请检查仓库与标签": {
+    "zh-TW": "無法取得發行資源，請檢查儲存庫與標籤",
+    "en": "Could not load assets. Check the repository and tag."
+  },
+  "没有可安装的 ZIP 资源": { "zh-TW": "沒有可安裝的 ZIP 資源", "en": "No eligible ZIP assets" },
+  "下载并安装": { "zh-TW": "下載並安裝", "en": "Download and install" },
+  "正在验证并安装主题": {
+    "zh-TW": "正在驗證並安裝佈景主題",
+    "en": "Verifying and installing theme…"
+  },
+  "已安装，请预览后应用": {
+    "zh-TW": "已安裝，請預覽後套用",
+    "en": "Installed. Preview before applying"
+  },
+  "主题格式错误或签名不受信任": {
+    "zh-TW": "佈景主題格式錯誤或簽章不受信任",
+    "en": "Invalid theme format or untrusted signature"
+  },
+  "主题安装失败": { "zh-TW": "佈景主題安裝失敗", "en": "Could not install theme" },
+  "使用中": { "zh-TW": "使用中", "en": "In use" },
+  "卸载主题": { "zh-TW": "解除安裝佈景主題", "en": "Uninstall theme" },
+  "确认卸载主题？": { "zh-TW": "確認解除安裝佈景主題？", "en": "Uninstall this theme?" },
+  "无法卸载主题，请刷新后重试": {
+    "zh-TW": "無法解除安裝佈景主題，請重新整理後再試",
+    "en": "Could not uninstall theme. Refresh and try again."
+  },
   "墨笺": { "zh-TW": "墨箋", "en": "Ink" },
   "官方组件库": { "zh-TW": "官方元件庫", "en": "Component library" },
   "基础控件": { "zh-TW": "基礎控制項", "en": "Primitives" },

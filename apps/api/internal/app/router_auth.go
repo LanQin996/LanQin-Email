@@ -34,6 +34,7 @@ func (a *App) Router() http.Handler {
 	r.Route("/api", func(r chi.Router) {
 		r.Get("/favicon.ico", a.handleGetFavicon)
 		r.Get("/public/settings", a.handlePublicSettings)
+		r.Get("/public/react-themes/{id}", a.handlePublicThemeModule)
 		r.Post("/auth/register", a.handleRegister)
 		r.Post("/auth/login", a.handleLogin)
 		r.Post("/auth/logout", a.handleLogout)
@@ -44,6 +45,7 @@ func (a *App) Router() http.Handler {
 		r.Post("/auth/linuxdo/2fa", a.handleLinuxDoTwoFactor)
 		r.With(a.requireAuth).Get("/me", a.handleMe)
 		r.With(a.requireAuth, a.requireAdminAccess).Get("/me/site-layout", a.handleGetAdminUILayout)
+		r.With(a.requireAuth, a.requireAdminAccess).Get("/me/react-themes/{id}", a.handleAdminThemeModule)
 		r.With(a.requireAuth).Get("/me/auth/linuxdo", a.handleLinuxDoIdentity)
 		r.With(a.requireAuth).Post("/me/auth/linuxdo/link", a.handleLinuxDoLinkStart)
 		r.With(a.requireAuth).Delete("/me/auth/linuxdo", a.handleLinuxDoUnlink)
@@ -195,6 +197,12 @@ func (a *App) Router() http.Handler {
 			r.With(a.requirePermission(PermissionMessagesAttachment)).Get("/admin/attachments/{id}", a.handleAdminAttachment)
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/settings", a.handleGetSystemSettings)
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/settings/layouts", a.handleGetUILayouts)
+			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/react-themes", a.handleListReactThemes)
+			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/react-themes/{id}", a.handlePreviewThemeModule)
+			r.With(a.requireSuperAdmin).Post("/admin/react-themes", a.handleUploadReactTheme)
+			r.With(a.requireSuperAdmin).Post("/admin/react-themes/releases", a.handleThemeRelease)
+			r.With(a.requireSuperAdmin).Post("/admin/react-themes/github", a.handleInstallGitHubTheme)
+			r.With(a.requireSuperAdmin).Delete("/admin/react-themes/{id}", a.handleDeleteReactTheme)
 			// Invite codes can grant permission groups, which makes creating one an
 			// authorization decision rather than a settings tweak. They are therefore
 			// restricted to actual super administrators: leaving them on

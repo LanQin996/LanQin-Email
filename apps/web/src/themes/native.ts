@@ -2,6 +2,8 @@ import {
   createThemeRegistry,
   defineTheme,
   type DefaultTheme,
+  type ReactTheme,
+  type Surface,
   type MessageItemProps,
 } from "@lanqin/theme-sdk"
 import {
@@ -64,5 +66,23 @@ const minimal = defineTheme({
   },
 })
 
-// Only reviewed source imports belong here. IDs received over HTTP never load modules.
-export const nativeThemes = createThemeRegistry(classic, [workbench, minimal, ink])
+const builtIn = createThemeRegistry(classic, [workbench, minimal, ink])
+const installed = new Map<string, { registry: typeof builtIn; themeId: string; css: string }>()
+const registry = (id?: string) => (id && installed.get(id)?.registry) || builtIn
+export const nativeThemes = {
+  catalog: [...builtIn.catalog],
+  resolve: (id: string | undefined, surface: Surface) => registry(id).resolve(id, surface),
+  front: (id?: string) => registry(id).front(id),
+  admin: (id?: string) => registry(id).admin(id),
+}
+
+export const themeAssets = (id: string) => installed.get(id)
+
+// Each content ID owns a stable registry; never replace mounted components on refresh.
+export function registerBundle(id: string, theme: ReactTheme, css: string) {
+  if (installed.has(id)) return
+  defineTheme(theme)
+  const bundle = createThemeRegistry(classic, [{ ...theme, id }])
+  installed.set(id, { registry: bundle, themeId: theme.id, css })
+  nativeThemes.catalog.push(bundle.catalog[1])
+}

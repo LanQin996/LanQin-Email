@@ -1,6 +1,6 @@
 # LanQin React Theme Starter
 
-这是可运行的 React + TypeScript + Vite 主题工程，不是后台上传包。内置 SDK 和 UI 的源码别名，**不需要单独安装 @lanqin/theme-sdk 或 @lanqin/theme-ui**。不启动 Go、数据库或邮件服务；预览使用合成数据。请只运行自己编写或已经审查的源码。
+这是可运行的 React + TypeScript + Vite 主题工程，工程本身不是安装包，可交付源码或生成签名 ZIP。内置 SDK 和 UI 的源码别名，**不需要单独安装 @lanqin/theme-sdk 或 @lanqin/theme-ui**。不启动 Go、数据库或邮件服务；预览使用合成数据。请只运行自己编写或已经审查的源码。
 
 ## 启动
 
@@ -55,7 +55,18 @@ export default desk
 - 只声明支持的区域，未声明的组件回退到经典实现。useTheme() 提供 id、surface、language、dark 和 preview；useThemeText() 接受简中、繁中和英文文案。详见 src/theme-sdk/contract.ts。
 - 从 @lanqin/theme-ui 导入 Button、Badge、Card 等组件。主题只允许引用 SDK、UI、React 和主题目录中的相对路径。CSS 限定在 html[data-lanqin-theme="你的id"] 下，避免污染其他主题。
 
-## 打包与集成
+## 签名 ZIP（尚未发布）
+
+```sh
+pnpm run theme:keygen ../publisher.pem
+pnpm run theme:zip ../publisher.pem
+```
+
+第一条只运行一次。Ed25519 私钥留在工程外，不提交、不上传。将 `dist/<id>.zip`（最大 1 MiB）交给超级管理员或附到公开 GitHub Release。独立核对公钥后，将输出的 `LANQIN_THEME_PUBLIC_KEYS` 配到 API 环境（Base64 SPKI，多个用逗号分隔），重启 API 或重建容器。
+
+超级管理员在主题中心上传或查询 `owner/repo` 的 Release 附件（标签留空取最新正式版）并安装。预览也会执行原生代码，务必先审查。安装不自动启用；有设置更新权限才能分区应用。回退选旧包或经典，前后台均停用后再卸载。
+
+## 源码打包与内置集成
 
 ```text
 pnpm run check
@@ -64,7 +75,7 @@ tar -tzf dist/react-theme-source.tar.gz
 pnpm preview
 ```
 
-构建使用系统 tar。dist/react-theme-source.tar.gz 只包含 src/themes/ink 内的 .ts、.tsx 和 .css 源码。dist 的其他文件仅供预览，不要部署为邮箱。产物供维护者进行代码审查，**不能直接上传到邮箱后台**。生产集成时，将审查过的源码放入邮箱项目 apps/web/src/themes/新目录，在 apps/web/src/themes/native.ts 静态导入默认导出并加入 createThemeRegistry 的第二个参数，检查、构建并发布前端。不要把开发工程里的 SDK 副本带入生产，以免产生两套 React 上下文。
+`pnpm build` 用系统 tar 生成 `dist/react-theme-source.tar.gz`，仅含 `src/themes/ink` 内的 `.ts`、`.tsx` 和 `.css` 源码，供审查而非安装。将审查过的源码放入邮箱项目 `apps/web/src/themes/新目录`，在 `apps/web/src/themes/native.ts` 静态导入默认导出并加入 `const builtIn = createThemeRegistry(classic, [workbench, minimal, ink, desk])` 中的数组（以 `desk` 为例）。不要复制 SDK 或将 Studio 部署为邮箱。
 
 请检查所有归档成员，未引用的源码也会被打包。要求根目录有 `index.tsx`；文件与子目录名以英文字母、数字或下划线开头，后续可包含点和短横线。不允许隐藏文件、符号链接、依赖目录和其他类型的资源。独立工程的 `check` 只覆盖组件规范和 TypeScript；集成后还要在邮箱仓库根目录执行 `pnpm --dir apps/web run check`。
 

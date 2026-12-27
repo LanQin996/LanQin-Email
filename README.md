@@ -52,7 +52,7 @@ pnpm install
 pnpm dev
 ```
 
-Open the local URL printed by Vite. Start with **Component library → front.reader**, or edit `src/themes/ink/views.tsx`. The SDK supplies the existing mail controls; implement only the views you want to change. **Themes ship as reviewed source in the Web build, not as runtime uploads.**
+Open the local URL printed by Vite. Start with **Component library → front.reader**, or edit `src/themes/ink/views.tsx`. The SDK supplies the existing mail controls; implement only the views you want to change. Reviewed source can ship in the Web build. **Unreleased:** super admins can also install signed React ZIPs by upload or from a public GitHub Release after configuring trusted publisher keys. Preview and apply separately.
 
 [Developer guide](./docs/themes.en.md) · [中文开发指南](./docs/themes.md) · [Component reference (中文)](./apps/web/scripts/theme-starter/COMPONENTS.md) · [Ink source](./apps/web/src/themes/ink/)
 

@@ -20,7 +20,7 @@ const (
 var errUILayoutConflict = errors.New("site layout settings changed concurrently")
 var layoutIDPattern = regexp.MustCompile("^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
 
-// The web build owns the registry. A stored ID is never a module path or URL.
+// Native IDs and immutable signed bundle IDs are never arbitrary paths or URLs.
 func validUIThemeID(id string) bool {
 	return len(id) <= 48 && layoutIDPattern.MatchString(id)
 }
@@ -93,6 +93,9 @@ func (a *App) readUILayouts(ctx context.Context) (uiLayoutSettings, error) {
 }
 
 func (a *App) updateUILayouts(ctx context.Context, patch uiLayoutSettings) (uiLayoutSettings, error) {
+	if installedThemeID.MatchString(patch.FrontLayoutID) || installedThemeID.MatchString(patch.AdminLayoutID) {
+		return a.changeThemeSelection(ctx, patch, "")
+	}
 	key := keyColumnSQL(a.cfg.DBDriver)
 	// Insert-if-absent lets the first write race safely on a fresh install;
 	// after that, compare-and-swap prevents stale disjoint patches overwriting
@@ -166,6 +169,10 @@ func (a *App) handleUpdateUILayouts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	settings, err := a.updateUILayouts(r.Context(), patch)
+	if errors.Is(err, errInvalidBundle) {
+		respondError(w, http.StatusBadRequest, "无效的界面模板设置")
+		return
+	}
 	if errors.Is(err, errUILayoutConflict) {
 		respondError(w, http.StatusConflict, "界面模板设置已更新，请重试")
 		return

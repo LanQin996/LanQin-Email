@@ -2633,7 +2633,7 @@ function SystemSettingsSection({
         {settingsNavigation}
         {settingsTab === "appearance" && canSettingsView && (
           <div className="space-y-4">
-            <LayoutSettingsCard canUpdate={canUpdateSettings} />
+            <LayoutSettingsCard canUpdate={canUpdateSettings} canInstall={isSuperAdmin} />
             <SiteBrandingCard title={settings?.siteTitle} canUpdate={canUpdateSettings} />
           </div>
         )}

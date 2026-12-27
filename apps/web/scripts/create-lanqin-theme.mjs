@@ -85,16 +85,21 @@ const pkg = {
     dev: "vite --host 127.0.0.1",
     check: "node scripts/check-shadcn.mjs && tsc --noEmit",
     build: "pnpm run check && vite build && node scripts/package-theme.mjs",
+    "theme:keygen": "node scripts/release-theme.mjs keygen",
+    "theme:zip": "pnpm run check && node scripts/release-theme.mjs pack",
     preview: "vite preview --host 127.0.0.1",
   },
   dependencies: select(
     "dependencies",
     "react react-dom react-resizable-panels react-router-dom lucide-react class-variance-authority clsx tailwind-merge @radix-ui/react-avatar @radix-ui/react-checkbox @radix-ui/react-dialog @radix-ui/react-dropdown-menu @radix-ui/react-label @radix-ui/react-scroll-area @radix-ui/react-select @radix-ui/react-separator @radix-ui/react-slot @radix-ui/react-switch @radix-ui/react-tooltip"
   ),
-  devDependencies: select(
-    "devDependencies",
-    "typescript vite @vitejs/plugin-react @types/node @types/react @types/react-dom tailwindcss tailwindcss-animate postcss autoprefixer"
-  ),
+  devDependencies: {
+    fflate: "0.8.4",
+    ...select(
+      "devDependencies",
+      "typescript vite @vitejs/plugin-react @types/node @types/react @types/react-dom tailwindcss tailwindcss-animate postcss autoprefixer"
+    ),
+  },
 }
 
 function copy(from, to) {
@@ -113,6 +118,7 @@ for (const file of [
   "src/studio.tsx",
   "src/component-library.tsx",
   "scripts/package-theme.mjs",
+  "scripts/release-theme.mjs",
 ]) {
   copy("scripts/theme-starter/" + file, file)
 }
