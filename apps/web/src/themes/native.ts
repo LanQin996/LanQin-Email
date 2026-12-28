@@ -78,11 +78,16 @@ export const nativeThemes = {
 
 export const themeAssets = (id: string) => installed.get(id)
 
+export function createBundle(id: string, theme: ReactTheme, css: string) {
+  defineTheme(theme)
+  const registry = createThemeRegistry(classic, [{ ...theme, id }])
+  return { registry, themeId: theme.id, css }
+}
+
 // Each content ID owns a stable registry; never replace mounted components on refresh.
 export function registerBundle(id: string, theme: ReactTheme, css: string) {
   if (installed.has(id)) return
-  defineTheme(theme)
-  const bundle = createThemeRegistry(classic, [{ ...theme, id }])
-  installed.set(id, { registry: bundle, themeId: theme.id, css })
-  nativeThemes.catalog.push(bundle.catalog[1])
+  const bundle = createBundle(id, theme, css)
+  installed.set(id, bundle)
+  nativeThemes.catalog.push(bundle.registry.catalog[1])
 }

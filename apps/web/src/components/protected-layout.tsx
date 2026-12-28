@@ -66,14 +66,14 @@ function ProtectedContent() {
 
   if (!pathname.toLowerCase().startsWith("/admin")) {
     return (
-      <TemplateLayoutScope key="front" surface="front">
+      <TemplateLayoutScope key={user?.id} surface="front" userId={user?.id}>
         <Outlet />
       </TemplateLayoutScope>
     )
   }
   if (!user || !hasAdminAccess(user)) return <Outlet />
   return (
-    <TemplateLayoutScope key="admin" surface="admin">
+    <TemplateLayoutScope key={user.id} surface="admin">
       <AdminProtectedContent user={user} />
     </TemplateLayoutScope>
   )

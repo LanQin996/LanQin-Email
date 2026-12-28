@@ -4,11 +4,19 @@ import { Archive, Github, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { request, type UILayoutSettings } from "@/lib/api"
 import { uiText, useLanguage } from "@/lib/language"
 import { ApiError } from "@/lib/ui-errors"
-import { bundleKey, themePath, type InstalledThemes, type InstalledTheme } from "@/lib/react-themes"
+import {
+  bundleKey,
+  isBundle,
+  personalThemeKey,
+  themePath,
+  type InstalledThemes,
+  type InstalledTheme,
+} from "@/lib/react-themes"
 import { themeName } from "@/themes/layouts/catalog"
 
 type Source = { repo: string; tag: string }
@@ -51,15 +59,29 @@ export function ThemeInstaller({
           }),
     onSuccess: () => client.invalidateQueries({ queryKey: bundleKey }),
   })
+  const refreshAvailability = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: bundleKey }),
+      client.invalidateQueries({ queryKey: personalThemeKey }),
+    ])
+  const availability = useMutation({
+    mutationFn: ({ id, allowed }: { id: string; allowed: boolean }) =>
+      request<{ ok: true }>(themePath + "/" + id + "/availability", {
+        method: "POST",
+        body: JSON.stringify({ allowed }),
+      }),
+    onSuccess: refreshAvailability,
+  })
   const remove = useMutation({
     mutationFn: (id: string) => request(themePath + "/" + id, { method: "DELETE" }),
     onSuccess: async () => {
       setRemoving("")
       install.reset()
-      await client.invalidateQueries({ queryKey: bundleKey })
+      availability.reset()
+      await refreshAvailability()
     },
   })
-  const busy = release.isPending || install.isPending || remove.isPending
+  const busy = release.isPending || install.isPending || remove.isPending || availability.isPending
   const invalidFile = file && (!/\.zip$/i.test(file.name) || !file.size || file.size > 1048576)
   const source = {
     repo: repo
@@ -71,9 +93,10 @@ export function ThemeInstaller({
   const entries = [
     ...data.items.map((t) => ({
       id: t.id,
+      selectable: isBundle(t.id) && t.surfaces.includes("front"),
       title: themeName(t.name, language) + " · " + t.version,
     })),
-    ...data.disabled.map((id) => ({ id, title: uiText("签名不可用") })),
+    ...data.disabled.map((id) => ({ id, title: uiText("签名不可用"), selectable: false })),
   ]
   return (
     <div className="space-y-3" data-lanqin-i18n-ignore>
@@ -216,11 +239,25 @@ export function ThemeInstaller({
               )}
             </>
           )}
-          {entries.map(({ id, title }) => (
+          {entries.map(({ id, title, selectable }) => (
             <div key={id} className="flex flex-wrap items-center justify-between gap-2">
-              <span className="break-all">
+              <span id={`theme-name-${id}`} className="break-all">
                 {title} · {id.slice(4, 10)}
               </span>
+              {selectable && (
+                <div className="flex items-center gap-2">
+                  <Label id={`availability-${id}`} htmlFor={`allow-${id}`}>
+                    {uiText("允许用户选择")}
+                  </Label>
+                  <Switch
+                    id={`allow-${id}`}
+                    aria-labelledby={`availability-${id} theme-name-${id}`}
+                    checked={data.allowedIds?.includes(id) ?? false}
+                    disabled={busy}
+                    onCheckedChange={(allowed) => availability.mutate({ id, allowed })}
+                  />
+                </div>
+              )}
               {active.frontLayoutId === id || active.adminLayoutId === id ? (
                 <span>{uiText("使用中")}</span>
               ) : (
@@ -239,6 +276,8 @@ export function ThemeInstaller({
               )}
             </div>
           ))}
+          {availability.isPending && <p role="status">{uiText("保存中...")}</p>}
+          {availability.isError && <p role="alert">{uiText("无法更新主题开放状态")}</p>}
           <ConfirmDialog
             open={!!removing}
             title={uiText("确认卸载主题？")}

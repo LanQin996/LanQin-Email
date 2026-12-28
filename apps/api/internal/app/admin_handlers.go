@@ -370,7 +370,13 @@ func (a *App) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err)
 		return
 	}
-	res, err := a.db.ExecContext(r.Context(), `DELETE FROM users WHERE id=?`, id)
+	tx, err := a.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "failed to start transaction")
+		return
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(r.Context(), `DELETE FROM users WHERE id=?`, id)
 	if err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to delete user")
 		return
@@ -378,6 +384,10 @@ func (a *App) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	affected, _ := res.RowsAffected()
 	if affected == 0 {
 		respondError(w, http.StatusNotFound, "user not found")
+		return
+	}
+	if err := a.clearPersonalTheme(r.Context(), tx, id); err != nil || tx.Commit() != nil {
+		respondError(w, http.StatusInternalServerError, "failed to delete user")
 		return
 	}
 	respondJSON(w, http.StatusOK, map[string]any{"ok": true})

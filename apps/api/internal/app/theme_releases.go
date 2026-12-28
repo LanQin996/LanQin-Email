@@ -106,6 +106,10 @@ func (a *App) githubTheme(w http.ResponseWriter, r *http.Request, client *http.C
 	}
 	items := []themeReleaseAsset{}
 	for _, asset := range release.Assets {
+		// The downloadable SDK is source for developers, not a runtime module.
+		if strings.HasPrefix(strings.ToLower(asset.Name), "lanqin-react-theme-starter-") {
+			continue
+		}
 		if asset.ID <= 0 || asset.Size <= 0 || asset.Size > maxThemeZip || !strings.HasSuffix(strings.ToLower(asset.Name), ".zip") {
 			continue
 		}

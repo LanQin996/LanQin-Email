@@ -4,6 +4,19 @@
     "en": "Could not load installed themes"
   },
   "签名不可用": { "zh-TW": "簽章無法使用", "en": "Signature unavailable" },
+  "允许用户选择": { "zh-TW": "允許使用者選擇", "en": "Allow users to select" },
+  "无法更新主题开放状态": {
+    "zh-TW": "無法更新佈景主題開放狀態",
+    "en": "Could not update theme availability"
+  },
+  "邮箱主题": { "zh-TW": "信箱佈景主題", "en": "Mailbox theme" },
+  "跟随站点默认": { "zh-TW": "跟隨網站預設值", "en": "Use site default" },
+  "主题不可用": { "zh-TW": "佈景主題無法使用", "en": "Theme unavailable" },
+  "保存主题": { "zh-TW": "儲存佈景主題", "en": "Save theme" },
+  "主题已保存，重新加载页面后生效": {
+    "zh-TW": "佈景主題已儲存，重新載入頁面後生效",
+    "en": "Theme saved. Reload the page to apply it."
+  },
   "安装与管理主题": { "zh-TW": "安裝與管理佈景主題", "en": "Install and manage themes" },
   "请先配置受信任发布者公钥": {
     "zh-TW": "請先設定受信任發行者公鑰",

@@ -113,6 +113,7 @@ for (const file of files) copy(file, file)
 for (const file of [
   "index.html",
   "vite.config.ts",
+  "pnpm-lock.yaml",
   "README.md",
   "COMPONENTS.md",
   "src/studio.tsx",

@@ -11,6 +11,7 @@ import {
 } from "@/lib/language"
 import { errorMessage } from "@/lib/ui-errors"
 import { LanguageSelector } from "@/components/language-selector"
+import { PersonalThemeSetting } from "@/components/personal-theme-setting"
 import { MailStatistics } from "@/components/mail-statistics"
 
 import * as React from "react"
@@ -190,6 +191,8 @@ export function ProfilePage() {
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
+  const forceClassic = params.get("layout") === "classic"
+  const mailboxPath = forceClassic ? "/?layout=classic" : "/"
   const { toast } = useToast()
   const passwordFormRef = React.useRef<HTMLFormElement>(null)
   const twoFactorFormRef = React.useRef<HTMLFormElement>(null)
@@ -745,7 +748,10 @@ export function ProfilePage() {
   }
   function setTab(next: Tab) {
     const visibleNext = visibleTabKeys.includes(next) ? next : "profile"
-    setParams(visibleNext === "profile" ? {} : { tab: visibleNext })
+    const search = new URLSearchParams()
+    if (forceClassic) search.set("layout", "classic")
+    if (visibleNext !== "profile") search.set("tab", visibleNext)
+    setParams(search)
     setMobileSidebarOpen(false)
   }
   function toggleSidebar() {
@@ -800,7 +806,7 @@ export function ProfilePage() {
       email={user.email || selectedMailbox?.address}
       darkMode={darkMode}
       onToggleTheme={() => setDarkMode((v) => !v)}
-      onBack={() => navigate("/")}
+      onBack={() => navigate(mailboxPath)}
     />
   )
   const sidebarContent = (
@@ -903,7 +909,7 @@ export function ProfilePage() {
                 type="button"
                 variant="ghost"
                 size="icon"
-                onClick={() => navigate("/")}
+                onClick={() => navigate(mailboxPath)}
                 aria-label={uiText("返回邮箱")}
               >
                 <ArrowLeft className="h-4 w-4" />
@@ -969,7 +975,7 @@ export function ProfilePage() {
           onOpen={(id) => {
             if (!canAccessMail) return
             setMailboxId(id)
-            navigate("/")
+            navigate(mailboxPath)
           }}
           onApply={(payload) => applyMailbox.mutateAsync(payload).then(() => undefined)}
           onCreateExternal={(payload) => createExternalImap.mutate(payload)}
@@ -1134,6 +1140,7 @@ function ProfileOverview({
   onCopy,
 }: {
   user: {
+    id: string
     email: string
     displayName: string
     role: string
@@ -1250,7 +1257,7 @@ function ProfileOverview({
         <CardHeader>
           <CardTitle>{uiText("界面设置")}</CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="space-y-4">
           <Field label={uiText("显示模式")}>
             <Select
               value={displayMode}
@@ -1265,6 +1272,7 @@ function ProfileOverview({
               </SelectContent>
             </Select>
           </Field>
+          <PersonalThemeSetting key={user.id} userId={user.id} />
         </CardContent>
       </Card>
 

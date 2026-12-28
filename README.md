@@ -41,18 +41,22 @@ Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 
 ## React themes
 
-**Choosing a theme?** Open **System settings → Appearance → Theme center**. Preview with sample data before applying a theme. Reopen the relevant area to see the change. Classic, Workbench and Ink support both areas; Minimal inbox is for webmail only. [Administration and recovery (中文)](./docs/layouts.md)
+**For your account:** In **Personal settings → Account profile → Appearance → Mailbox theme**, follow the site default or choose Classic, Workbench, Minimal inbox, Ink or a signed theme made available by a super admin. Click **Save theme**. Save any drafts, then reload. It affects only your signed-in mailbox and profile, not sign-in, registration, administration or other accounts. If your choice becomes unavailable, you follow the site default. Open `/profile?layout=classic` for temporary recovery.
 
-**Building a theme?** Work in React and TSX without running Go, a database or a mail server. With Node.js 24 LTS and pnpm 10.34.10, run these commands from the repository root to create a new sibling project:
+**For the site:** In **System settings → Appearance → Theme center**, preview and apply defaults separately for webmail and administration. Minimal inbox is front-only. After verifying a publisher’s key and configuring `LANQIN_THEME_PUBLIC_KEYS` on the API, a super admin can upload a signed ZIP or install it from a public GitHub Release. Installation neither applies the theme nor makes it selectable. Enable **Allow users to select** for each reviewed front-end package separately. [Administration and recovery (中文)](./docs/layouts.md)
+
+**Building a theme?** Download `LanQin-React-Theme-Starter-<tag>.zip` from the matching GitHub Release and extract it. This is a development project with a frozen `pnpm-lock.yaml`, **not** a theme to upload. With Node.js 24 LTS and pnpm 10.34.10, run the last two commands in the folder containing `package.json`. Alternatively, run all four from the repository root to generate a sibling project:
 
 ```sh
 pnpm --dir apps/web run create:theme ../../../my-lanqin-theme
 cd ../my-lanqin-theme
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open the local URL printed by Vite. Start with **Component library → front.reader**, or edit `src/themes/ink/views.tsx`. The SDK supplies the existing mail controls; implement only the views you want to change. Reviewed source can ship in the Web build. **Unreleased:** super admins can also install signed React ZIPs by upload or from a public GitHub Release after configuring trusted publisher keys. Preview and apply separately.
+Open the local URL printed by Vite. Start with **Component library → front.reader**, or edit `src/themes/ink/views.tsx`. The SDK supplies the existing mail controls. Ship reviewed source in the Web build or generate a separate signed ZIP.
+
+**Upgrading to v1.5.0:** The profile page no longer needs a separate `profile-*.js` download after switching themes. Deploy matching Web and API versions and update the proxy rules. Before downgrading, restore built-in defaults and withdraw ZIP choices. See the developer guide for cache and rollback steps.
 
 [Developer guide](./docs/themes.en.md) · [中文开发指南](./docs/themes.md) · [Component reference (中文)](./apps/web/scripts/theme-starter/COMPONENTS.md) · [Ink source](./apps/web/src/themes/ink/)
 
