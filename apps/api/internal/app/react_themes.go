@@ -42,12 +42,17 @@ type themeManifest struct {
 
 type themeInfo struct {
 	themeManifest
-	ID string `json:"id"`
+	ID       string `json:"id"`
+	Official bool   `json:"official,omitempty"`
 }
 
 func (a *App) themeKeys() []ed25519.PublicKey {
+	return parseThemeKeys(a.cfg.ThemePublicKeys)
+}
+
+func parseThemeKeys(raw string) []ed25519.PublicKey {
 	var keys []ed25519.PublicKey
-	for part := range strings.SplitSeq(a.cfg.ThemePublicKeys, ",") {
+	for part := range strings.SplitSeq(raw, ",") {
 		der, err := base64.StdEncoding.DecodeString(strings.TrimSpace(part))
 		if err != nil || len(der) == 0 {
 			continue
@@ -120,7 +125,7 @@ func verifyThemeZip(raw []byte, keys []ed25519.PublicKey) (themeInfo, []byte, er
 		return bad()
 	}
 	id := sha256.Sum256(append(message, files["theme.sig"]...))
-	return themeInfo{m, "zip-" + hex.EncodeToString(id[:20])}, mod, nil
+	return themeInfo{themeManifest: m, ID: "zip-" + hex.EncodeToString(id[:20])}, mod, nil
 }
 
 type themeReader interface {
@@ -140,6 +145,14 @@ func (a *App) readReactTheme(ctx context.Context, db themeReader, id string) (th
 }
 
 func decodeStoredTheme(encoded, id string, keys []ed25519.PublicKey) (themeInfo, []byte, error) {
+	// Only the exact, signature-verified archive shipped with this build gets
+	// official status. A third-party theme with a matching name is unrelated.
+	if pkg, ok := marketPackageByID(id); ok {
+		if encoded != pkg.encoded {
+			return themeInfo{}, nil, errInvalidBundle
+		}
+		return pkg.info, pkg.module, nil
+	}
 	raw, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
 		return themeInfo{}, nil, errInvalidBundle
@@ -219,14 +232,23 @@ func (a *App) installReactTheme(w http.ResponseWriter, r *http.Request, raw []by
 		respondError(w, 422, "invalid or untrusted theme")
 		return
 	}
+	a.saveVerifiedTheme(w, r, info, base64.StdEncoding.EncodeToString(raw))
+}
+
+func (a *App) saveVerifiedTheme(w http.ResponseWriter, r *http.Request, info themeInfo, encoded string) {
 	key := keyColumnSQL(a.cfg.DBDriver)
 	insert := insertIgnoreSQL(a.cfg.DBDriver, "INSERT INTO system_settings("+key+",value,updated_at) VALUES(?,?,?)", "("+key+")")
-	_, err = a.db.ExecContext(r.Context(), insert, themeSettingPrefix+info.ID, base64.StdEncoding.EncodeToString(raw), a.now().UTC().Format(time.RFC3339Nano))
+	_, err := a.db.ExecContext(r.Context(), insert, themeSettingPrefix+info.ID, encoded, a.now().UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		respondError(w, 500, "theme storage unavailable")
 		return
 	}
-	respondJSON(w, 200, info)
+	saved, _, err := a.readReactTheme(r.Context(), a.db, info.ID)
+	if err != nil {
+		respondError(w, 500, "theme storage unavailable")
+		return
+	}
+	respondJSON(w, 200, saved)
 }
 
 func (a *App) handleUploadReactTheme(w http.ResponseWriter, r *http.Request) {
@@ -340,10 +362,14 @@ func (a *App) handlePersonalThemeModule(w http.ResponseWriter, r *http.Request) 
 
 func (a *App) serveReactTheme(w http.ResponseWriter, r *http.Request, surface string) {
 	id := chi.URLParam(r, "id")
+	mod, err := a.themeModule(r.Context(), id, surface)
+	serveThemeModule(w, r, mod, err)
+}
+
+func serveThemeModule(w http.ResponseWriter, r *http.Request, mod []byte, err error) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
-	mod, err := a.themeModule(r.Context(), id, surface)
 	if err != nil {
 		http.NotFound(w, r)
 		return

@@ -22,6 +22,7 @@ import {
 import { LayoutPreviewDialog } from "./layout-preview-dialog"
 import { bundleKey, isBundle, listThemes, loadTheme } from "@/lib/react-themes"
 import { ThemeInstaller } from "./theme-installer"
+import { ThemeMarket } from "./theme-market"
 
 const labels = {
   front: { key: "frontLayoutId", label: "用户前台" },
@@ -62,6 +63,7 @@ export function LayoutSettingsCard({
     refetchInterval: 60_000,
   })
   const [selection, setSelection] = React.useState<Partial<UILayoutSettings>>({})
+  const [installer, setInstaller] = React.useState<{ id?: string }>()
   const [preview, setPreview] = React.useState<{
     surface: LayoutSurface
     id: string
@@ -116,6 +118,14 @@ export function LayoutSettingsCard({
         <CardTitle>{uiText("主题中心")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
+        {me?.user.id && (
+          <ThemeMarket
+            key={me.user.id}
+            userId={me.user.id}
+            canInstall={canInstall}
+            onManage={(id) => setInstaller({ id })}
+          />
+        )}
         {bundles.isError && (
           <div className="flex flex-wrap items-center gap-2">
             <p role="alert">{uiText("无法加载已安装主题")}</p>
@@ -125,7 +135,12 @@ export function LayoutSettingsCard({
           </div>
         )}
         {canInstall && bundles.data && current.data && (
-          <ThemeInstaller data={bundles.data} active={current.data} />
+          <ThemeInstaller
+            data={bundles.data}
+            active={current.data}
+            panel={installer}
+            onToggle={() => setInstaller(installer ? undefined : {})}
+          />
         )}
         {(current.isPending || bundles.isPending) && (
           <p role="status">{uiText("正在加载主题设置")}</p>

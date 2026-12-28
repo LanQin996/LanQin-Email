@@ -1,0 +1,130 @@
+html[data-lanqin-theme="grove"] {
+  --background: 118 19% 95%;
+  --foreground: 152 23% 14%;
+  --card: 105 25% 99%;
+  --primary: 154 35% 25%;
+  --primary-foreground: 110 30% 98%;
+  --muted: 117 17% 90%;
+  --muted-foreground: 147 11% 36%;
+  --accent: 133 26% 85%;
+  --border: 130 13% 83%;
+  --input: 132 13% 67%;
+  --sidebar-background: 125 19% 90%;
+  --ring: 153 40% 33%;
+  --radius: 0.875rem;
+  --secondary: var(--muted);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --card-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+html[data-lanqin-theme="grove"].dark {
+  --background: 154 17% 9%;
+  --foreground: 120 18% 92%;
+  --card: 151 14% 13%;
+  --primary: 138 29% 75%;
+  --primary-foreground: 153 28% 12%;
+  --muted: 148 11% 19%;
+  --muted-foreground: 133 13% 70%;
+  --accent: 147 23% 24%;
+  --border: 144 10% 25%;
+  --input: 141 11% 40%;
+  --sidebar-background: 153 19% 15%;
+  --ring: 134 36% 69%;
+}
+
+html[data-lanqin-theme="grove"] .grove-sprout {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.2rem;
+  margin-bottom: 1.5rem;
+}
+
+html[data-lanqin-theme="grove"] .grove-sprout::before,
+html[data-lanqin-theme="grove"] .grove-sprout::after {
+  content: "";
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 0 100%;
+  background: hsl(var(--primary));
+}
+
+html[data-lanqin-theme="grove"] .grove-sprout::after {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 100% 0;
+  background: hsl(var(--primary) / 0.55);
+}
+
+html[data-lanqin-theme="grove"] .grove-workspace {
+  grid-template-columns: clamp(10.5rem, 16%, 15rem) minmax(0, 1fr);
+}
+
+html[data-lanqin-theme="grove"] .grove-compose > * {
+  width: 100%;
+}
+
+html[data-lanqin-theme="grove"] .grove-reader {
+  grid-template-columns: clamp(15rem, 36%, 27rem) minmax(0, 1fr);
+}
+
+html[data-lanqin-theme="grove"] .grove-row {
+  position: relative;
+  min-width: 0;
+}
+
+html[data-lanqin-theme="grove"] .grove-row[data-compact="false"] > * {
+  padding: 0.625rem 0.875rem;
+}
+
+html[data-lanqin-theme="grove"] .grove-row[data-unread="true"]::before {
+  content: "";
+  position: absolute;
+  inset-block: 22%;
+  inset-inline-start: 0.2rem;
+  width: 3px;
+  border-radius: 1rem;
+  background: hsl(var(--primary));
+  pointer-events: none;
+}
+
+html[data-lanqin-theme="grove"] .grove-row[data-active="true"] {
+  background: hsl(var(--accent));
+}
+
+html[data-lanqin-theme="grove"] .grove-files > * {
+  background: hsl(var(--muted) / 0.55);
+  border-radius: 1rem;
+}
+
+html[data-lanqin-theme="grove"] .grove-dock {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+html[data-lanqin-theme="grove"] .grove-dock nav {
+  min-width: max-content;
+}
+
+@media (max-width: 767px) {
+  html[data-lanqin-theme="grove"] .grove-sprout {
+    justify-content: center;
+    margin-bottom: 0.875rem;
+  }
+
+  html[data-lanqin-theme="grove"] .grove-row {
+    background: hsl(var(--card));
+  }
+
+  html[data-lanqin-theme="grove"] .grove-files > * {
+    padding: 0.75rem;
+  }
+}

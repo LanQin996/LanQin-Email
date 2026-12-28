@@ -6,9 +6,13 @@ import { resolveFrontTemplate } from "./registry"
 export function FrontAuthLayout({
   layoutId,
   page,
+  template = resolveFrontTemplate(layoutId),
   ...slots
-}: FrontAuthSlots & { layoutId: string; page: "login" | "register" }) {
-  const template = resolveFrontTemplate(layoutId)
+}: FrontAuthSlots & {
+  layoutId: string
+  page: "login" | "register"
+  template?: ReturnType<typeof resolveFrontTemplate>
+}) {
   const Auth = template[page]
   return (
     <LayoutBoundary

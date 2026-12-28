@@ -18,9 +18,49 @@
     "en": "Theme saved. Reload the page to apply it."
   },
   "安装与管理主题": { "zh-TW": "安裝與管理佈景主題", "en": "Install and manage themes" },
-  "请先配置受信任发布者公钥": {
-    "zh-TW": "請先設定受信任發行者公鑰",
-    "en": "Configure trusted publisher keys first:"
+  "官方市场无需配置公钥。第三方 ZIP 和 GitHub 安装需配置受信任发布者公钥：": {
+    "zh-TW": "官方市集無需設定公鑰。第三方 ZIP 和 GitHub 安裝需設定受信任發行者公鑰：",
+    "en": "Official marketplace themes need no key setup. For third-party ZIP or GitHub installs, configure trusted publisher keys: "
+  },
+  "官方主题市场": { "zh-TW": "官方佈景主題市集", "en": "Official theme marketplace" },
+  "官方": { "zh-TW": "官方", "en": "Official" },
+  "检查更新": { "zh-TW": "檢查更新", "en": "Check for updates" },
+  "正在加载官方主题": { "zh-TW": "正在載入官方佈景主題", "en": "Loading official themes…" },
+  "无法加载官方主题": { "zh-TW": "無法載入官方佈景主題", "en": "Could not load official themes" },
+  "暂无官方主题": { "zh-TW": "目前沒有官方佈景主題", "en": "No official themes available" },
+  "无法检查主题更新，请稍后重试": {
+    "zh-TW": "無法檢查佈景主題更新，請稍後再試",
+    "en": "Could not check for theme updates. Try again later."
+  },
+  "请先升级服务端以获取新的可信主题目录。": {
+    "zh-TW": "請先升級伺服器以取得新的可信任佈景主題目錄。",
+    "en": "Upgrade the server first to get the new trusted theme catalog."
+  },
+  "该发行版未提供可比较的市场主题": {
+    "zh-TW": "此發行版本未提供可供比較的市集佈景主題",
+    "en": "This release has no marketplace themes to compare."
+  },
+  "官方主题目录已是最新": {
+    "zh-TW": "官方佈景主題目錄已是最新版本",
+    "en": "The official theme catalog is up to date"
+  },
+  "作者：{0}": { "zh-TW": "作者：{0}", "en": "By {0}" },
+  "已安装": { "zh-TW": "已安裝", "en": "Installed" },
+  "有新版本": { "zh-TW": "有新版本", "en": "Update available" },
+  "未安装": { "zh-TW": "未安裝", "en": "Not installed" },
+  "前台预览": { "zh-TW": "前台預覽", "en": "Preview mailbox" },
+  "后台预览": { "zh-TW": "後台預覽", "en": "Preview admin" },
+  "管理": { "zh-TW": "管理", "en": "Manage" },
+  "并存安装": { "zh-TW": "並存安裝", "en": "Install alongside" },
+  "安装": { "zh-TW": "安裝", "en": "Install" },
+  "正在加载主题预览": { "zh-TW": "正在載入佈景主題預覽", "en": "Loading theme preview…" },
+  "已安装。默认主题和用户可选范围未改变。": {
+    "zh-TW": "已安裝。預設佈景主題和使用者可選範圍未變更。",
+    "en": "Installed. The default theme and user choices are unchanged."
+  },
+  "官方主题无需配置公钥。安装不会替换旧版、切换默认主题或自动开放给用户。": {
+    "zh-TW": "官方佈景主題無需設定公鑰。安裝不會取代舊版、切換預設佈景主題或自動開放給使用者。",
+    "en": "No public key setup is needed. Installation keeps older versions, leaves defaults unchanged and does not grant users access."
   },
   "原生主题可访问邮箱数据，仅安装已审查的可信代码。": {
     "zh-TW": "原生佈景主題可存取信箱資料，僅安裝已審查的可信程式碼。",

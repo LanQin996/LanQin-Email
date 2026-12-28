@@ -1,5 +1,6 @@
 """Build the standalone development ZIP and a disposable signed Ink example."""
 from pathlib import Path
+import json
 import re
 import shutil
 import subprocess
@@ -8,7 +9,44 @@ import tempfile
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
-def build(tag, output):
+def build_market(root, project, pnpm, output, prepare):
+    """Never silently re-sign an existing version. Rebuild its code for comparison."""
+    market = root / "apps/api/internal/app/market"
+    script = "scripts/release-theme.mjs"
+    for theme in ("folio", "grove"):
+        source = root / "themes" / theme
+        example = project / "src/themes/ink"
+        # All changes are confined to the unpacked temporary starter.
+        example.rename(project.parent / ("previous-" + theme))
+        shutil.copytree(source, example)
+        key = project.parent / (theme + ".pem")
+        result = subprocess.check_output(["node", script, "keygen", key], cwd=project, text=True)
+        public = result.strip().removeprefix("LANQIN_THEME_PUBLIC_KEYS=")
+        subprocess.run([pnpm, "run", "theme:zip", key], cwd=project, check=True)
+        generated = project / "dist" / (theme + ".zip")
+        with ZipFile(generated) as rebuilt:
+            meta = json.loads(rebuilt.read("theme.json"))
+            if meta["themeId"] != theme or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", meta["version"]):
+                raise ValueError(f"Invalid theme metadata for {theme}")
+            name = f"{theme}-{meta['version']}"
+            archive = market / (name + ".zip")
+            publisher = market / (name + ".pub")
+            if prepare and not archive.exists() and not publisher.exists():
+                market.mkdir(parents=True, exist_ok=True)
+                with archive.open("xb") as f:
+                    f.write(generated.read_bytes())
+                with publisher.open("x", encoding="ascii", newline="\n") as f:
+                    f.write(public + "\n")
+            # Per-build signatures and ZIP timestamps differ. Go verifies the
+            # checked-in signature; CI compares both signed inputs to source.
+            with ZipFile(archive) as pinned:
+                for member in ("theme.json", "theme.mjs"):
+                    if rebuilt.read(member) != pinned.read(member):
+                        raise ValueError(f"{name}: {member} differs from source; bump the version")
+            shutil.copyfile(archive, output / ("LanQin-Market-" + archive.name))
+
+
+def build(tag, output, prepare=False):
     if not re.fullmatch(r"v[0-9][a-zA-Z0-9._+-]{0,126}", tag):
         raise ValueError("Invalid release tag")
     root = Path(__file__).resolve().parents[2]
@@ -48,7 +86,8 @@ def build(tag, output):
         subprocess.run(["node", script, "pack", key], cwd=project, check=True)
         (output / f"LanQin-Theme-Ink-{tag}.pub").write_text(public + "\n", encoding="ascii")
         shutil.copyfile(project / "dist/ink.zip", output / f"LanQin-Theme-Ink-{tag}.zip")
+        build_market(root, project, pnpm, output, prepare)
 
 
 if __name__ == "__main__":
-    build(sys.argv[1], Path(sys.argv[2]))
+    build(sys.argv[1], Path(sys.argv[2]), sys.argv[3:] == ["--prepare-market"])

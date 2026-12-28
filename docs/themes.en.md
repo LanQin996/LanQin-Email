@@ -177,6 +177,12 @@ Most host components render the supplied node directly. Passing `className` adds
 
 ## 5. Package and hand off
 
+### Official theme market (v1.6.0 in development, not in v1.5.0)
+
+Go to **System settings → Appearance → Theme center → Official theme market** for LanQin’s Folio (纸序, `folio`, webmail and admin) and Grove (青屿, `grove`, webmail only), both at 1.0.0. The API bundles and verifies the packages. Browsing, previewing and installing work offline without external keys, even on first use. Settings viewers can preview; only super admins can install or check for updates.
+
+**Check for updates** compares asset filenames from the latest stable release of a fixed public repository. It never runs remote code. If a newer version exists, upgrade the server first, then install from its trusted catalog. Versions coexist. Apply upgrades and rollbacks manually and allow personal selection separately for each version.
+
 ### Signed ZIP
 
 Run these commands in the standalone project. Generate the Ed25519 key once; repeat only the second command for updates. Keep the private key outside the project. Never commit it or send it to the site.
@@ -186,7 +192,7 @@ pnpm run theme:keygen ../publisher.pem
 pnpm run theme:zip ../publisher.pem
 ```
 
-Give `dist/<id>.zip` (1 MiB maximum) to a super admin or attach it to a public GitHub Release. GitHub’s automatic source ZIP is not installable. Verify the public key separately, set the printed `LANQIN_THEME_PUBLIC_KEYS` in the API environment (comma-separated Base64 SPKI keys), then restart the API or recreate its container. An empty value disables ZIP themes.
+Give `dist/<id>.zip` (1 MiB maximum) to a super admin or attach it to a public GitHub Release. GitHub’s automatic source ZIP is not installable. Verify the public key separately, set the printed `LANQIN_THEME_PUBLIC_KEYS` in the API environment (comma-separated Base64 SPKI keys), then restart the API or recreate its container. An empty value disables third-party ZIPs, not the official market.
 
 In Theme center, a super admin can upload the ZIP or enter `owner/repo` and a tag (blank for the latest stable release), list assets and install one. **A signature authenticates the publisher and content, not the safety of the code.** Even preview runs theme code with app privileges. Review it first.
 
@@ -209,6 +215,13 @@ These browser endpoints belong to the host, not the theme SDK:
 - `GET /api/me/themes` returns `{items:InstalledTheme[]}` containing only explicitly allowed, verified front-end packages. Use the installation `id`, not the manifest’s `themeId`. The client lists `classic`, `workbench`, `minimal` and `ink` separately; all four are always available.
 - `GET /api/me/themes/{id}` serves only an allowed, verified front-end module. `GET /api/me/react-themes/{id}` serves the admin module instead.
 - `GET /api/admin/react-themes` also returns `allowedIds:string[]`. Only a super admin can send `{allowed:boolean}` to `POST /api/admin/react-themes/{id}/availability`; success returns `{"ok":true}`.
+
+**Market endpoints (v1.6.0 in development):** Both GETs require `admin.settings.view`. Both POSTs require a super admin, `Content-Type: application/json` and body `{}`. Use the catalog `id` (`zip-` plus 40 lowercase hex digits), not `themeId`.
+
+- `GET /api/admin/theme-market` lists only the latest version of each theme pinned by this API build. Each item in `items` has `id`, `themeId`, `name` (`ThemeText`), `version`, `surfaces` (`front` and/or `admin`), `installed` and `updateAvailable`. The latter is true only if a trusted older version is installed and the bundled version is not.
+- `GET /api/admin/theme-market/{id}/module` serves a preview ES module without installing or saving.
+- `POST /api/admin/theme-market/{id}/install` returns the same `InstalledTheme` as a signed ZIP installation. Items in `GET /api/admin/react-themes` gain an optional `official?:boolean` flag.
+- `POST /api/admin/theme-market/check` returns `{tag:string,updates:[{themeId:string,version:string}]}` without changing the local catalog.
 
 ### Source handoff
 

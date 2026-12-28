@@ -8,13 +8,22 @@ type Props = {
   mobile: boolean
   dark: boolean
   id: string
+  assets?: { themeId: string; css: string }
   surface: Surface
   children: React.ReactNode
 }
 
 // A separate viewport for media queries. React components run in the host,
 // so the preview uses reviewed code and synthetic slots only.
-export function ThemePreviewFrame({ mobile, dark, id, surface, children }: Props) {
+export function ThemePreviewFrame({
+  mobile,
+  dark,
+  id,
+  surface,
+  children,
+  assets = themeAssets(id),
+}: Props) {
+  const themeId = assets?.themeId ?? id
   const [language] = useLanguage()
   const [doc, setDoc] = React.useState<Document>()
   const host = React.useRef<HTMLDivElement>(null)
@@ -51,8 +60,8 @@ export function ThemePreviewFrame({ mobile, dark, id, surface, children }: Props
     const root = doc.documentElement
     root.lang = language
     root.classList.toggle("dark", dark)
-    root.dataset.lanqinTheme = themeAssets(id)?.themeId ?? id
-  }, [doc, language, dark, id])
+    root.dataset.lanqinTheme = themeId
+  }, [doc, language, dark, themeId])
 
   return (
     <div
@@ -81,10 +90,8 @@ export function ThemePreviewFrame({ mobile, dark, id, surface, children }: Props
       />
       {doc &&
         createPortal(
-          <ThemeContext.Provider
-            value={{ id: themeAssets(id)?.themeId ?? id, surface, language, dark, preview: true }}
-          >
-            {themeAssets(id)?.css && <style>{themeAssets(id)?.css}</style>}
+          <ThemeContext.Provider value={{ id: themeId, surface, language, dark, preview: true }}>
+            {assets?.css && <style>{assets.css}</style>}
             {children}
           </ThemeContext.Provider>,
           doc.body
