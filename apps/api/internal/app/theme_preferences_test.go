@@ -179,6 +179,11 @@ func assertThemePreferenceContract(t *testing.T, a *App) {
 	admin := backupLoggedInAdmin(t, a)
 	alice := themeTestUser(t, admin, "theme-alice")
 	bob := themeTestUser(t, admin, "theme-bob")
+	var users struct{ Items []AdminUser }
+	if status := admin.do("GET", "/api/admin/users", nil, &users); status != http.StatusOK ||
+		!slices.ContainsFunc(users.Items, func(u AdminUser) bool { return u.Email == "theme-alice@example.test" && u.MailboxCount == 0 }) {
+		t.Fatalf("list newly created users without mailboxes: status %d", status)
+	}
 	signer := themeTestSigner(t, a)
 	var module []byte
 	raw := signedThemeVersion(t, signer, "front", "1.0.0", func(files map[string][]byte) { module = files["theme.mjs"] })

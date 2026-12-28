@@ -27,6 +27,13 @@ func scalarMaxSQL(driver, left, right string) string {
 	return "GREATEST(" + left + "," + right + ")"
 }
 
+func mailboxAddressesSQL(driver string) string {
+	if sqlDialect(driver) == databaseDriverPostgres {
+		return "STRING_AGG(mb.address, ',')"
+	}
+	return "GROUP_CONCAT(mb.address)"
+}
+
 func permissionGroupRenameSQL(driver string) string {
 	if sqlDialect(driver) == databaseDriverMySQL {
 		return `UPDATE permission_groups SET name=CONCAT(name,' (',id,')') WHERE name=? AND id<>?`
