@@ -264,6 +264,39 @@ type themeTransport func(*http.Request) (*http.Response, error)
 
 func (f themeTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestReactThemeRateLimitPreservesVerifiedCatalog(t *testing.T) {
+	f := newCommunityFixture(t)
+	f.sync(t, f.release(t, 8, []catalogEntry{}), 8)
+	for _, tc := range []struct {
+		status int
+		header string
+		want   int
+	}{
+		{429, "", 429},
+		{403, "X-RateLimit-Remaining", 429},
+		{403, "Retry-After", 429},
+		{403, "", 502},
+	} {
+		client := &http.Client{Transport: themeTransport(func(r *http.Request) (*http.Response, error) {
+			h := make(http.Header)
+			if tc.header != "" {
+				h.Set(tc.header, "0")
+			}
+			return &http.Response{StatusCode: tc.status, Header: h, Body: http.NoBody}, nil
+		})}
+		_, err := f.app.syncThemeCatalog(t.Context(), client)
+		if err == nil {
+			t.Fatal("unexpected sync success")
+		}
+		w := httptest.NewRecorder()
+		respondThemeRemoteError(w, err, 502, "sync failed")
+		if w.Code != tc.want {
+			t.Fatalf("%d %s: got %d, want %d", tc.status, tc.header, w.Code, tc.want)
+		}
+		f.listing(t, true, 8)
+	}
+}
+
 func TestReactThemeGitHub(t *testing.T) {
 	a := newTestApp(t)
 	stopTestWorkers(a)

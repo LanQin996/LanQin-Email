@@ -72,7 +72,6 @@ func singleThemeKey(s string) ed25519.PublicKey {
 	return keys[0]
 }
 
-func (a *App) catalogKey() ed25519.PublicKey { return singleThemeKey(a.cfg.ThemeCatalogPublicKey) }
 func catalogCacheKey(key ed25519.PublicKey) string {
 	return fmt.Sprintf("%s%x", catalogSetting, sha256.Sum256(key))
 }
@@ -213,7 +212,7 @@ func (a *App) loadThemeCatalog(ctx context.Context, db themeReader) (themeCatalo
 }
 
 func (a *App) handleCatalogSync(w http.ResponseWriter, r *http.Request) {
-	if !marketAction(w, r) {
+	if !marketAction(w, r) || !a.allowRemoteTheme(w, r) {
 		return
 	}
 	if a.catalogKey() == nil {
@@ -224,7 +223,7 @@ func (a *App) handleCatalogSync(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	sequence, err := a.syncThemeCatalog(ctx, themeGitHubClient())
 	if err != nil {
-		respondError(w, 502, "catalog synchronization failed")
+		respondThemeRemoteError(w, err, 502, "catalog synchronization failed")
 		return
 	}
 	respondJSON(w, 200, map[string]int64{"sequence": sequence})
@@ -236,20 +235,27 @@ func fetchCatalogAsset(ctx context.Context, client *http.Client, repo string, as
 	}
 	path := repo + "/releases/assets/" + strconv.FormatInt(asset.ID, 10)
 	raw, err := fetchThemeResource(ctx, client, path, "application/octet-stream", limit)
-	if err != nil || int64(len(raw)) != asset.Size {
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) != asset.Size {
 		return nil, errInvalidBundle
 	}
 	return raw, nil
 }
 
 func (a *App) syncThemeCatalog(ctx context.Context, client *http.Client) (int64, error) {
+	client = a.guardedThemeClient(client)
 	key := a.catalogKey()
 	if key == nil {
 		return 0, errInvalidBundle
 	}
 	raw, err := fetchThemeResource(ctx, client, communityRepo+"/releases/latest", "application/vnd.github+json", 2<<20)
 	var release themeRelease
-	if err != nil || json.Unmarshal(raw, &release) != nil || release.Draft || release.Prerelease {
+	if err != nil {
+		return 0, err
+	}
+	if json.Unmarshal(raw, &release) != nil || release.Draft || release.Prerelease {
 		return 0, errInvalidBundle
 	}
 	assets := map[string]themeReleaseAsset{}

@@ -43,13 +43,15 @@ LanQin Email 是一套可自托管的邮箱系统。前端使用 React 和 TypeS
 
 [使用 GitHub 开发模板](https://github.com/LanQin996/LanQin-Email-Theme-Starter/generate) · [提交社区主题](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml) · [审核规范](https://github.com/LanQin996/LanQin-Email-Themes/blob/main/REVIEW_POLICY.md)
 
-模板提供独立预览、打包和签名发布工作流。每个版本单独审核。开发版支持[同步社区目录](docs/layouts.md#community-catalog)，需先独立核验并配置市场公钥 `LANQIN_THEME_CATALOG_PUBLIC_KEY`。该密钥不用于信任任意上传的 ZIP。
+模板提供独立预览、打包和签名发布工作流。每个版本单独申请审核，合并后还需收录到签名索引才算上架。[首版市场索引 market-1798461019](https://github.com/LanQin996/LanQin-Email-Themes/releases/tag/market-1798461019)。
 
 **只想换自己的主题？** 在「个人中心 → 账户资料 → 界面设置 → 邮箱主题」中选择跟随站点默认、经典、工作台、极简收件箱、墨笺，或超级管理员已开放的签名主题。点击「保存主题」后，下次重载生效，请先保存草稿。仅影响自己登录后的邮箱和个人中心，不改变登录页、注册页、管理后台或其他账号。所选主题不可用时跟随站点默认。可用 `/profile?layout=classic` 临时恢复经典。
 
-**管理站点主题？** 在「系统设置 → 外观 → 主题中心」分别预览和应用前后台默认主题。极简收件箱仅限前台。独立核验发布者公钥并在 API 配置 `LANQIN_THEME_PUBLIC_KEYS` 后，超级管理员可上传签名 ZIP 或从公开 GitHub Release 安装。安装不会自动应用，也不会自动开放给用户；请审查后按前台安装包逐个开启「允许用户选择」。详见[管理与恢复指南](./docs/layouts.md)。
+**管理站点主题？** 在「系统设置 → 外观与主题 → 主题中心」分别预览和应用前后台默认主题。极简收件箱仅限前台。独立核验发布者公钥并在 API 配置 `LANQIN_THEME_PUBLIC_KEYS` 后，超级管理员可上传签名 ZIP 或从公开 GitHub Release 安装。安装不会自动应用，也不会自动开放给用户；请审查后按前台安装包逐个开启「允许用户选择」。详见[管理与恢复指南](./docs/layouts.md)。
 
-**官方主题市场（v1.6.0 开发中，v1.5.0 不含此功能）：** 在「主题中心 → 官方主题市场」预览纸序（前后台）和青屿（仅前台）。官方包随 API 嵌入并校验，首次浏览和安装也无需联网或配置外部公钥。仅超级管理员可安装，升级和回退都需手动应用。第三方 ZIP 仍需配置可信发布者公钥。
+**主题中心 → 主题市场（v1.6.0）：** 可预览纸序（前后台）和青屿（仅前台）。两款官方包随 API 嵌入并校验，超级管理员首次安装也无需联网。新旧版本可并存，升级和回退都需手动应用。
+
+**社区主题：** 默认信任官方市场公钥。只有超级管理员点击「同步社区目录」才会拉取索引。关闭「允许主题市场和 GitHub 联网」会阻止同步、下载和检查更新，但已验签的缓存和已安装主题仍可用，**不等于撤销主题**。详见[信任配置与停用方法](docs/layouts.md#community-catalog)。
 
 **想开发自己的主题？** 从对应版本的 GitHub Release 下载并解压 `LanQin-React-Theme-Starter-<tag>.zip`。这是带冻结锁文件 `pnpm-lock.yaml` 的开发工程，**不能上传安装**。准备 Node.js 24 LTS 和 pnpm 10.34.10，在含 `package.json` 的目录执行最后两条命令。也可从仓库根目录执行全部四条命令，在仓库旁创建独立工程：
 
@@ -222,6 +224,9 @@ SMTP 每日额度按**收件人数**扣减，一封发给 10 个地址的邮件�
 | `LANQIN_ALLOW_INSECURE_HTTP` | 是否允许非 HTTPS Cookie，本地调试可开；同时决定是否放通 localhost 跨域 | `false` |
 | `LANQIN_TRUSTED_PROXY_COUNT` | API 前面可信反向代理的层数。`0` 表示忽略转发头、只用 TCP 对端地址；本仓库 compose 由 Nginx 反代，因此设为 `1` | `0` |
 | `LANQIN_OPEN_REGISTRATION` | 是否开放注册 | `false` |
+| `LANQIN_THEME_MARKET_ENABLED` | 是否允许超级管理员开启主题联网操作；`false` 或非法值强制关闭 | `true` |
+| `LANQIN_THEME_CATALOG_PUBLIC_KEY` | 留空信任官方市场公钥；可用单个 Ed25519 公钥（SPKI DER 的 Base64）覆盖，或用 `off` 禁用社区目录和已安装社区模块 | 空 |
+| `LANQIN_THEME_PUBLIC_KEYS` | 手动上传 ZIP 和从 GitHub 安装时独立信任的发布者公钥，多个用逗号分隔 | 空 |
 | `LANQIN_TWO_FACTOR_ENABLED` | 2FA 功能总开关 | `false` |
 | `LANQIN_TURNSTILE_ENABLED` | 是否启用 Turnstile | `false` |
 | `LANQIN_SMTP_HOST` / `LANQIN_SMTP_PORT` | Webmail 发信 SMTP | `127.0.0.1` / `25` |

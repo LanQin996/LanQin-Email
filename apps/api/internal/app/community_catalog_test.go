@@ -156,7 +156,7 @@ func (f *communityFixture) listing(t *testing.T, configured bool, seq int64) map
 func TestReactThemeCommunityAccess(t *testing.T) {
 	f := newCommunityFixture(t)
 	e, _ := f.bundle(t, "1.0.0", 21)
-	f.app.cfg.ThemeCatalogPublicKey = ""
+	f.app.cfg.ThemeCatalogPublicKey = "off"
 	f.app.cfg.ThemePublicKeys = e.PublicKey
 	f.listing(t, false, 0)
 	const syncPath = marketTestPath + "/sync"

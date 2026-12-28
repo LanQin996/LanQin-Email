@@ -4,11 +4,22 @@ import * as sdk from "@lanqin/theme-sdk"
 import * as ui from "@lanqin/theme-ui"
 import { createBundle, registerBundle, themeAssets } from "@/themes/native"
 import { request } from "@/lib/api"
+import { ApiError } from "@/lib/ui-errors"
 
 export const bundleKey = ["admin", "react-themes"] as const
 export const marketKey = ["admin", "theme-market"] as const
+export const remoteActionKey = [...marketKey, "remote-action"] as const
 const marketPath = "/api/admin/theme-market"
 export const themePath = "/api/admin/react-themes"
+
+export function themeActionError(error: Error, fallback: string) {
+  if (error instanceof ApiError) {
+    if (error.status === 429) return "GitHub 请求已达上限，请稍后再试"
+    if (error.status === 403) return "无权执行此操作"
+  }
+  return fallback
+}
+
 export const isBundle = (id: string) => typeof id === "string" && /^zip-[0-9a-f]{40}$/.test(id)
 export const isPersonalBuiltIn = (id: string) =>
   ["classic", "workbench", "minimal", "ink"].includes(id)
@@ -22,7 +33,12 @@ export type InstalledTheme = {
   name: string | sdk.ThemeText
   surfaces: sdk.Surface[]
 }
-export type InstalledThemes = {
+type RemoteState = {
+  remoteEnabled?: boolean
+  remoteLocked?: boolean
+}
+
+export type InstalledThemes = RemoteState & {
   items: InstalledTheme[]
   disabled: string[]
   configured: boolean
@@ -49,10 +65,47 @@ export type MarketTheme = {
   minSdk?: string
 }
 
-type MarketCatalog = {
+export type MarketCatalog = RemoteState & {
   items: MarketTheme[]
   catalogConfigured: boolean
   catalogSequence: number
+  catalogKeySource?: "official" | "custom" | "disabled" | "invalid"
+  catalogFingerprint?: string
+}
+
+// Both views must explicitly agree. Older servers and partial responses stay offline.
+export function themeNetwork(market?: RemoteState, bundles?: RemoteState) {
+  if (market?.remoteLocked === true || bundles?.remoteLocked === true) return "locked"
+  if (
+    market?.remoteLocked !== false ||
+    bundles?.remoteLocked !== false ||
+    typeof market.remoteEnabled !== "boolean" ||
+    market.remoteEnabled !== bundles.remoteEnabled
+  )
+    return "unknown"
+  return market.remoteEnabled ? "online" : "offline"
+}
+
+export async function setThemeNetwork(enabled: boolean) {
+  const state = await request<RemoteState>(marketPath + "/remote", {
+    method: "POST",
+    body: JSON.stringify({ enabled }),
+  })
+  if (
+    state.remoteEnabled !== enabled ||
+    typeof state.remoteLocked !== "boolean" ||
+    (enabled && state.remoteLocked)
+  )
+    throw new Error("Unexpected theme network state")
+  return { remoteEnabled: state.remoteEnabled, remoteLocked: state.remoteLocked }
+}
+
+export function hasCatalogKey(catalog: MarketCatalog) {
+  return (
+    catalog.catalogConfigured === true &&
+    (catalog.catalogKeySource === "official" || catalog.catalogKeySource === "custom") &&
+    /^[a-f0-9]{64}$/.test(catalog.catalogFingerprint ?? "")
+  )
 }
 
 export function reviewedSource({ repo, sourceCommit }: MarketTheme) {
@@ -84,6 +137,17 @@ export async function listMarketThemes({ signal }: { signal: AbortSignal }) {
     )
   )
     throw new Error("Invalid market catalog")
+  // Never present stale community entries as installable after a key change or cache failure.
+  if (
+    !hasCatalogKey(catalog) ||
+    !Number.isSafeInteger(catalog.catalogSequence) ||
+    catalog.catalogSequence < 1
+  )
+    return {
+      ...catalog,
+      catalogSequence: 0,
+      items: catalog.items.filter((item) => item.source !== "community"),
+    }
   return catalog
 }
 

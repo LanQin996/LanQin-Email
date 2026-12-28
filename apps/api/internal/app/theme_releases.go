@@ -32,6 +32,18 @@ type themeRelease struct {
 
 var themeRepoPattern = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,99}$")
 var themeTagPattern = regexp.MustCompile("^[a-zA-Z0-9_][a-zA-Z0-9_.+-]{0,127}$")
+var errThemeRateLimit = errors.New("GitHub request limit reached")
+
+func respondThemeRemoteError(w http.ResponseWriter, err error, status int, message string) {
+	switch {
+	case errors.Is(err, errThemeRateLimit):
+		respondError(w, http.StatusTooManyRequests, errThemeRateLimit.Error())
+	case errors.Is(err, errMarketOffline):
+		respondError(w, http.StatusForbidden, errMarketOffline.Error())
+	default:
+		respondError(w, status, message)
+	}
+}
 
 func themeGitHubClient() *http.Client {
 	return &http.Client{
@@ -58,6 +70,10 @@ func fetchThemeResource(ctx context.Context, client *http.Client, path, accept s
 		return nil, err
 	}
 	defer res.Body.Close()
+	if res.StatusCode == http.StatusTooManyRequests || (res.StatusCode == http.StatusForbidden &&
+		(res.Header.Get("X-RateLimit-Remaining") == "0" || res.Header.Get("Retry-After") != "")) {
+		return nil, errThemeRateLimit
+	}
 	if res.StatusCode != 200 || res.ContentLength > limit {
 		return nil, errors.New("release unavailable")
 	}
@@ -76,6 +92,10 @@ func (a *App) handleInstallGitHubTheme(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) githubTheme(w http.ResponseWriter, r *http.Request, client *http.Client, install bool) {
+	if !a.allowRemoteTheme(w, r) {
+		return
+	}
+	client = a.guardedThemeClient(client)
 	if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
 		respondError(w, http.StatusUnsupportedMediaType, "expected application/json")
 		return
@@ -102,7 +122,7 @@ func (a *App) githubTheme(w http.ResponseWriter, r *http.Request, client *http.C
 	raw, err := fetchThemeResource(ctx, client, path, "application/vnd.github+json", 2<<20)
 	var release themeRelease
 	if err != nil || json.Unmarshal(raw, &release) != nil || release.Draft || !themeTagPattern.MatchString(release.Tag) || (input.Tag != "" && input.Tag != release.Tag) {
-		respondError(w, 502, "release unavailable")
+		respondThemeRemoteError(w, err, 502, "release unavailable")
 		return
 	}
 	items := []themeReleaseAsset{}
@@ -118,7 +138,7 @@ func (a *App) githubTheme(w http.ResponseWriter, r *http.Request, client *http.C
 		if install && asset.ID == input.Asset {
 			zip, err := fetchThemeResource(ctx, client, fmt.Sprintf("%sassets/%d", base, asset.ID), "application/octet-stream", maxThemeZip)
 			if err != nil || int64(len(zip)) != asset.Size {
-				respondError(w, 502, "asset unavailable")
+				respondThemeRemoteError(w, err, 502, "asset unavailable")
 				return
 			}
 			a.installReactTheme(w, r, zip)

@@ -1,9 +1,12 @@
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Columns2, LayoutPanelTop, PanelLeft, Palette } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { ApiError } from "@/lib/ui-errors"
 import { api, type PublicSettings, type UILayoutSettings } from "@/lib/api"
 import { uiText, useLanguage } from "@/lib/language"
 import {
@@ -19,7 +22,19 @@ import {
   type LayoutSurface,
 } from "@/themes/layouts/catalog"
 import { LayoutPreviewDialog } from "./layout-preview-dialog"
-import { bundleKey, isBundle, listThemes, loadInstalledPreview } from "@/lib/react-themes"
+import {
+  bundleKey,
+  isBundle,
+  listMarketThemes,
+  listThemes,
+  loadInstalledPreview,
+  marketKey,
+  remoteActionKey,
+  setThemeNetwork,
+  themeNetwork,
+  type InstalledThemes,
+  type MarketCatalog,
+} from "@/lib/react-themes"
 import { ThemeInstaller } from "./theme-installer"
 import { ThemeMarket } from "./theme-market"
 
@@ -41,14 +56,68 @@ export function LayoutSettingsCard({
   const layoutsKey = [...managedLayoutsKey, userId]
   const displayedAdminLayout = useTemplateLayout("admin")
   const client = useQueryClient()
+  const marketQueryKey = [...marketKey, userId]
+  const installedQueryKey = [...bundleKey, userId]
+  // Both GETs read local state only. Remote lookups are explicit actions.
+  const market = useQuery({
+    queryKey: marketQueryKey,
+    queryFn: listMarketThemes,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+  })
   const bundles = useQuery({
-    queryKey: [...bundleKey, userId],
+    queryKey: installedQueryKey,
     queryFn: listThemes,
     gcTime: 0,
     retry: false,
     refetchOnWindowFocus: true,
     refetchInterval: 60_000,
   })
+  const network = themeNetwork(
+    market.isSuccess ? market.data : undefined,
+    bundles.isSuccess ? bundles.data : undefined
+  )
+  const refreshing = market.isFetching || bundles.isFetching
+  const remoteBusy = useIsMutating({ mutationKey: remoteActionKey }) > 0
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: installedQueryKey }),
+      client.invalidateQueries({ queryKey: marketQueryKey }),
+    ])
+  const onDenied = (error: Error) => {
+    if (error instanceof ApiError && error.status === 403) return refresh()
+  }
+  const remote = useMutation({
+    mutationKey: remoteActionKey,
+    mutationFn: setThemeNetwork,
+    onError: refresh,
+    onSuccess: async (state) => {
+      await Promise.all([
+        client.cancelQueries({ queryKey: marketQueryKey }),
+        client.cancelQueries({ queryKey: installedQueryKey }),
+      ])
+      client.setQueryData<MarketCatalog>(marketQueryKey, (data) => data && { ...data, ...state })
+      client.setQueryData<InstalledThemes>(
+        installedQueryKey,
+        (data) => data && { ...data, ...state }
+      )
+    },
+  })
+  const online = network === "online"
+  const networkBusy = refreshing || remoteBusy || remote.isPending
+  const networkStatus = remote.isPending
+    ? "保存中..."
+    : network === "locked"
+      ? "部署配置已禁止主题联网"
+      : network === "unknown"
+        ? refreshing
+          ? "正在加载主题设置"
+          : "无法确认联网状态，已暂停联网操作"
+        : online
+          ? "按需联网"
+          : "仅限离线操作"
   const catalog = [
     ...layoutCatalog.filter((item) => !isBundle(item.id)),
     ...(bundles.isSuccess ? bundles.data.items : []),
@@ -117,12 +186,44 @@ export function LayoutSettingsCard({
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <CardTitle>{uiText("主题中心")}</CardTitle>
+        {canInstall && (
+          <div className="flex flex-wrap items-center gap-2 text-sm" data-lanqin-i18n-ignore>
+            <span role="status" className="text-muted-foreground">
+              {uiText(networkStatus)}
+            </span>
+            {network === "unknown" && !refreshing && (
+              <Button type="button" size="sm" variant="outline" onClick={() => void refresh()}>
+                {uiText("重试")}
+              </Button>
+            )}
+            <Label htmlFor="theme-remote">{uiText("允许主题市场和 GitHub 联网")}</Label>
+            <Switch
+              id="theme-remote"
+              checked={online}
+              disabled={networkBusy || network === "unknown" || network === "locked"}
+              onCheckedChange={(enabled) => remote.mutate(enabled)}
+            />
+          </div>
+        )}
       </CardHeader>
       <CardContent className="space-y-4">
+        {canInstall && remote.isError && network !== "locked" && (
+          <p role="alert">
+            {uiText(
+              remote.error instanceof ApiError && remote.error.status === 403
+                ? "更改联网设置被拒绝"
+                : "无法保存联网设置，请重试"
+            )}
+          </p>
+        )}
         <ThemeMarket
           userId={userId}
+          catalog={market}
+          online={online}
+          networkBusy={networkBusy}
+          onDenied={onDenied}
           canInstall={canInstall}
           onManage={(id) => setInstaller({ id })}
         />
@@ -137,6 +238,9 @@ export function LayoutSettingsCard({
         {canInstall && bundles.isSuccess && current.isSuccess && (
           <ThemeInstaller
             data={bundles.data}
+            online={online}
+            networkBusy={networkBusy}
+            onDenied={onDenied}
             active={current.data}
             panel={installer}
             onToggle={() => setInstaller(installer ? undefined : {})}
@@ -214,7 +318,7 @@ export function LayoutSettingsCard({
                                 ? uiText("社区")
                                 : "official" in item && item.official
                                   ? uiText("官方")
-                                  : "ZIP"}{" "}
+                                  : uiText("手动安装")}{" "}
                               · {item.version} · {item.id.slice(4, 10)}
                             </span>
                           )}

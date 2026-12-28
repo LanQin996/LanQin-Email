@@ -35,13 +35,63 @@
   },
   "同步社区目录": { "zh-TW": "同步社群目錄", "en": "Sync community catalog" },
   "正在同步目录…": { "zh-TW": "正在同步目錄…", "en": "Syncing catalog…" },
-  "同步社区目录需配置市场公钥：": {
-    "zh-TW": "同步社群目錄需設定市集公鑰：",
-    "en": "To sync the community catalog, configure the marketplace public key: "
+  "外观与主题": { "zh-TW": "外觀與佈景主題", "en": "Appearance & themes" },
+  "允许主题市场和 GitHub 联网": {
+    "zh-TW": "允許佈景主題市集和 GitHub 連網",
+    "en": "Allow marketplace and GitHub connections"
   },
-  "社区目录未启用": { "zh-TW": "社群目錄未啟用", "en": "Community catalog disabled" },
-  "社区目录尚未同步": { "zh-TW": "社群目錄尚未同步", "en": "Community catalog not synced yet" },
-  "社区目录序号：{0}": { "zh-TW": "社群目錄序號：{0}", "en": "Community catalog #{0}" },
+  "按需联网": { "zh-TW": "按需連網", "en": "On request only" },
+  "仅限离线操作": { "zh-TW": "僅限離線操作", "en": "Offline only" },
+  "部署配置已禁止主题联网": {
+    "zh-TW": "部署設定已禁止佈景主題連網",
+    "en": "Offline only · locked by deployment"
+  },
+  "无法确认联网状态，已暂停联网操作": {
+    "zh-TW": "無法確認連網狀態，已暫停連網操作",
+    "en": "Network setting unavailable. Online actions are paused."
+  },
+  "更改联网设置被拒绝": {
+    "zh-TW": "變更連網設定遭拒",
+    "en": "Permission to change the network setting was denied."
+  },
+  "无法保存联网设置，请重试": {
+    "zh-TW": "無法儲存連網設定，請重試",
+    "en": "Could not save the network setting. Try again."
+  },
+  "需要联网": { "zh-TW": "需要連網", "en": "Requires network access" },
+  "GitHub 请求已达上限，请稍后再试": {
+    "zh-TW": "GitHub 請求已達上限，請稍後再試",
+    "en": "GitHub rate limit reached. Please try again later."
+  },
+  "离线安装": { "zh-TW": "離線安裝", "en": "Install offline" },
+  "可更新版本：{0}": { "zh-TW": "可更新版本：{0}", "en": "Available updates: {0}" },
+  "当前目录中没有可安装的更新": {
+    "zh-TW": "目前目錄中沒有可安裝的更新",
+    "en": "No updates to install from the current catalog."
+  },
+  "内置官方市场公钥": { "zh-TW": "內建官方市集公鑰", "en": "Built-in official catalog key" },
+  "自定义市场公钥": { "zh-TW": "自訂市集公鑰", "en": "Custom catalog key" },
+  "自定义公钥不改变官方目录地址。": {
+    "zh-TW": "自訂公鑰不會變更官方目錄位址。",
+    "en": "A custom key does not change the official catalog URL."
+  },
+  "社区目录及已安装的社区主题已禁用": {
+    "zh-TW": "社群目錄及已安裝的社群佈景主題已停用",
+    "en": "Community catalog and installed community themes are disabled."
+  },
+  "市场公钥无效，社区主题不可用": {
+    "zh-TW": "市集公鑰無效，社群佈景主題無法使用",
+    "en": "Invalid catalog key. Community themes are unavailable."
+  },
+  "无法确认市场公钥，社区目录不可用": {
+    "zh-TW": "無法確認市集公鑰，社群目錄無法使用",
+    "en": "Catalog key status unknown. Community catalog unavailable."
+  },
+  "已缓存社区目录 #{0}": { "zh-TW": "已快取社群目錄 #{0}", "en": "Cached community catalog #{0}" },
+  "暂无有效社区目录缓存": {
+    "zh-TW": "目前沒有有效的社群目錄快取",
+    "en": "No valid community catalog cached"
+  },
   "社区目录已同步": { "zh-TW": "社群目錄已同步", "en": "Community catalog synced" },
   "同步失败，请检查市场公钥和网络后重试": {
     "zh-TW": "同步失敗，請檢查市集公鑰與網路後重試",
@@ -66,17 +116,17 @@
     "zh-TW": "無法檢查佈景主題更新，請稍後再試",
     "en": "Could not check for theme updates. Try again later."
   },
-  "请先升级服务端以获取新的可信主题目录。": {
-    "zh-TW": "請先升級伺服器以取得新的可信任佈景主題目錄。",
-    "en": "Upgrade the server first to get the new trusted theme catalog."
+  "升级邮箱服务端后，可离线安装新版官方主题。": {
+    "zh-TW": "升級信箱伺服器後，可離線安裝新版官方佈景主題。",
+    "en": "Upgrade the mail server to install the new official themes offline."
   },
-  "该发行版未提供可比较的市场主题": {
-    "zh-TW": "此發行版本未提供可供比較的市集佈景主題",
-    "en": "This release has no marketplace themes to compare."
+  "该发行版的官方主题资源不完整，无法确认是否有更新": {
+    "zh-TW": "此發行版本的官方佈景主題資源不完整，無法確認是否有更新",
+    "en": "Some official theme assets are missing from this release. Update status is unknown."
   },
-  "官方主题目录已是最新": {
-    "zh-TW": "官方佈景主題目錄已是最新版本",
-    "en": "The official theme catalog is up to date"
+  "未发现更新的官方主题": {
+    "zh-TW": "未發現較新的官方佈景主題",
+    "en": "No newer official themes found."
   },
   "作者：{0}": { "zh-TW": "作者：{0}", "en": "By {0}" },
   "已安装": { "zh-TW": "已安裝", "en": "Installed" },

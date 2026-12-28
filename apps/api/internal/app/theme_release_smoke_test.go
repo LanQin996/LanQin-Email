@@ -40,6 +40,15 @@ func TestReleaseThemeInstall(t *testing.T) {
 	const path = "/api/admin/react-themes"
 	var result themeInfo
 	if repo := os.Getenv("LANQIN_TEST_THEME_REPO"); repo != "" {
+		// Exercise the default catalog key, independent of the one-time Ink
+		// publisher key. Do not publish images if the live catalog fails verification.
+		if repo == marketRepository {
+			var synced struct{ Sequence int64 }
+			if status := admin.do("POST", "/api/admin/theme-market/sync", struct{}{}, &synced); status != 200 || synced.Sequence < 1798461019 {
+				t.Fatalf("official catalog sync failed: status=%d sequence=%d", status, synced.Sequence)
+			}
+			t.Logf("verified official catalog sequence %d", synced.Sequence)
+		}
 		query := themeReleaseRequest{Repo: repo, Tag: tag}
 		var catalog struct {
 			Tag   string              `json:"tag"`

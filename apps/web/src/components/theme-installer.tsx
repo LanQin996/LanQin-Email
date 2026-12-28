@@ -15,6 +15,8 @@ import {
   isBundle,
   marketKey,
   personalThemeKey,
+  remoteActionKey,
+  themeActionError,
   themePath,
   type InstalledThemes,
   type InstalledTheme,
@@ -26,11 +28,17 @@ type Release = { tag: string; items: { id: number; name: string; size: number }[
 
 export function ThemeInstaller({
   data,
+  online,
+  networkBusy,
+  onDenied,
   active,
   panel,
   onToggle,
 }: {
   data: InstalledThemes
+  online: boolean
+  networkBusy: boolean
+  onDenied: (error: Error) => void
   active: UILayoutSettings
   panel?: { id?: string }
   onToggle: () => void
@@ -51,6 +59,8 @@ export function ThemeInstaller({
   const [tag, setTag] = React.useState("")
   const [removing, setRemoving] = React.useState("")
   const release = useMutation({
+    mutationKey: remoteActionKey,
+    onError: onDenied,
     mutationFn: (source: Source) =>
       request<Release>(themePath + "/releases", {
         method: "POST",
@@ -59,6 +69,11 @@ export function ThemeInstaller({
       }),
   })
   const install = useMutation({
+    mutationKey: remoteActionKey,
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 403) release.reset()
+      return onDenied(error)
+    },
     mutationFn: (source: File | (Source & { asset: number })) =>
       source instanceof File
         ? request<InstalledTheme>(themePath, {
@@ -77,6 +92,13 @@ export function ThemeInstaller({
         client.invalidateQueries({ queryKey: marketKey }),
       ]),
   })
+  const { reset: resetRelease } = release
+  const { reset: resetInstall } = install
+  const githubInstallFailed = install.isError && !(install.variables instanceof File)
+  React.useEffect(() => {
+    if (!online || !data.configured) resetRelease()
+    if (!online && githubInstallFailed) resetInstall()
+  }, [online, data.configured, githubInstallFailed, resetRelease, resetInstall])
   const refreshAvailability = () =>
     Promise.all([
       client.invalidateQueries({ queryKey: bundleKey }),
@@ -100,6 +122,7 @@ export function ThemeInstaller({
     },
   })
   const busy = release.isPending || install.isPending || remove.isPending || availability.isPending
+  const githubDisabled = busy || !online || networkBusy
   const invalidFile = file && (!/\.zip$/i.test(file.name) || !file.size || file.size > 1048576)
   const source = {
     repo: repo
@@ -117,7 +140,7 @@ export function ThemeInstaller({
     })),
     ...data.disabled.map((id) => ({
       id,
-      title: uiText("签名不可用"),
+      title: uiText("主题不可用"),
       selectable: false,
       source: undefined,
     })),
@@ -171,10 +194,15 @@ export function ThemeInstaller({
                 </div>
                 <div className="min-w-0 space-y-2">
                   <Label htmlFor="theme-repo">{uiText("GitHub 公开仓库")}</Label>
+                  {!online && (
+                    <Badge variant="outline" className="ml-2">
+                      {uiText("需要联网")}
+                    </Badge>
+                  )}
                   <Input
                     id="theme-repo"
                     placeholder={"owner/repo"}
-                    disabled={busy}
+                    disabled={githubDisabled}
                     value={repo}
                     maxLength={320}
                     onChange={(e) => {
@@ -193,7 +221,7 @@ export function ThemeInstaller({
                   <Input
                     id="theme-tag"
                     placeholder={"v1.0.0"}
-                    disabled={busy}
+                    disabled={githubDisabled}
                     value={tag}
                     maxLength={128}
                     onChange={(e) => {
@@ -205,7 +233,7 @@ export function ThemeInstaller({
                   <Button
                     type="button"
                     variant="outline"
-                    disabled={busy || !source.repo}
+                    disabled={githubDisabled || !source.repo}
                     onClick={() => {
                       install.reset()
                       release.mutate(source)
@@ -214,11 +242,15 @@ export function ThemeInstaller({
                     <Github />
                     {uiText("查询发布资源")}
                   </Button>
-                  {release.isPending && <p role="status">{uiText("正在查询发布资源")}</p>}
-                  {release.isError && (
-                    <p role="alert">{uiText("无法获取发布资源，请检查仓库与标签")}</p>
+                  {online && release.isPending && <p role="status">{uiText("正在查询发布资源")}</p>}
+                  {online && release.isError && (
+                    <p role="alert">
+                      {uiText(
+                        themeActionError(release.error, "无法获取发布资源，请检查仓库与标签")
+                      )}
+                    </p>
                   )}
-                  {release.data && (
+                  {online && release.data && (
                     <div className="space-y-2">
                       <strong>{release.data.tag}</strong>
                       {!release.data.items.length && (
@@ -235,7 +267,7 @@ export function ThemeInstaller({
                           <Button
                             type="button"
                             size="sm"
-                            disabled={busy}
+                            disabled={githubDisabled}
                             onClick={() =>
                               install.mutate({ ...source, tag: release.data!.tag, asset: asset.id })
                             }
@@ -259,7 +291,9 @@ export function ThemeInstaller({
                 <p role="alert">
                   {install.error instanceof ApiError && install.error.status === 422
                     ? uiText("主题格式错误或签名不受信任")
-                    : uiText("主题安装失败")}
+                    : githubInstallFailed
+                      ? uiText(themeActionError(install.error, "主题安装失败"))
+                      : uiText("主题安装失败")}
                 </p>
               )}
             </>

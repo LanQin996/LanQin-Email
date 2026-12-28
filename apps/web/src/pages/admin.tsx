@@ -2593,7 +2593,7 @@ function SystemSettingsSection({
       ...(canSettingsView
         ? [
             { key: "base" as const, label: "基础" },
-            { key: "appearance" as const, label: "外观" },
+            { key: "appearance" as const, label: "外观与主题" },
             { key: "smtp" as const, label: "SMTP" },
             { key: "storage" as const, label: "存储" },
             { key: "mail" as const, label: "邮件" },

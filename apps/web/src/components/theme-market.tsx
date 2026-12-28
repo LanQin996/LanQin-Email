@@ -1,23 +1,25 @@
 import * as React from "react"
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useMutation, useQueryClient, type UseQueryResult } from "@tanstack/react-query"
 import { ChevronDown, Eye, Github, RefreshCw, Store } from "lucide-react"
 import { LayoutPreviewDialog } from "@/components/layout-preview-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { uiText, useLanguage } from "@/lib/language"
-import { ApiError } from "@/lib/ui-errors"
 import { activeAdminLayoutKey, managedLayoutsKey, publicLayoutKey } from "@/lib/template-layout"
 import {
   bundleKey,
   checkMarketUpdates,
+  hasCatalogKey,
   installMarketTheme,
-  listMarketThemes,
   loadMarketPreview,
   marketKey,
   personalThemeKey,
+  remoteActionKey,
   reviewedSource,
   syncMarketCatalog,
+  themeActionError,
+  type MarketCatalog,
   type MarketTheme,
 } from "@/lib/react-themes"
 import { themeName, type LayoutSurface } from "@/themes/layouts/catalog"
@@ -36,10 +38,6 @@ function marketAuthor(item: MarketTheme) {
   return item.author || (item.source === "community" ? undefined : "LanQin")
 }
 
-function marketError(error: Error, fallback: string) {
-  return uiText(error instanceof ApiError && error.status === 403 ? "无权执行此操作" : fallback)
-}
-
 type PreviewTarget = {
   item: MarketTheme
   surface: LayoutSurface
@@ -48,10 +46,18 @@ type PreviewTarget = {
 
 export function ThemeMarket({
   userId,
+  catalog,
+  online,
+  networkBusy,
+  onDenied,
   canInstall,
   onManage,
 }: {
   userId: string
+  catalog: UseQueryResult<MarketCatalog>
+  online: boolean
+  networkBusy: boolean
+  onDenied: (error: Error) => void
   canInstall: boolean
   onManage: (id: string) => void
 }) {
@@ -61,14 +67,8 @@ export function ThemeMarket({
   const [filter, setFilter] = React.useState<Filter>("全部")
   const panelId = React.useId()
   const client = useQueryClient()
-  const catalog = useQuery({
-    queryKey: [...marketKey, userId],
-    queryFn: listMarketThemes,
-    enabled: open,
-    refetchOnWindowFocus: true,
-    retry: false,
-    gcTime: 0,
-  })
+  const configured = catalog.isSuccess && hasCatalogKey(catalog.data)
+  const onlineActions = { mutationKey: remoteActionKey, onError: onDenied, gcTime: 0 }
   const preview = useMutation({
     mutationFn: async ({ item, surface, focusReturn }: PreviewTarget) => ({
       id: item.id,
@@ -83,11 +83,15 @@ export function ThemeMarket({
       client.invalidateQueries({ queryKey: [...bundleKey, userId] }),
       client.invalidateQueries({ queryKey: [...marketKey, userId] }),
     ])
-  const check = useMutation({ mutationFn: checkMarketUpdates, gcTime: 0 })
-  const install = useMutation({ mutationFn: installMarketTheme, onSuccess: refresh, gcTime: 0 })
+  const check = useMutation({ ...onlineActions, mutationFn: checkMarketUpdates })
+  const install = useMutation({
+    ...onlineActions,
+    mutationFn: installMarketTheme,
+    onSuccess: refresh,
+  })
   const sync = useMutation({
+    ...onlineActions,
     mutationFn: syncMarketCatalog,
-    gcTime: 0,
     onSuccess: () => {
       preview.reset()
       install.reset()
@@ -100,8 +104,20 @@ export function ThemeMarket({
       ])
     },
   })
-  const busy = install.isPending || sync.isPending || preview.isPending
+  const { reset: resetCheck } = check
+  const { reset: resetSync } = sync
+  const { reset: resetInstall } = install
+  const remoteInstallFailed =
+    install.isError &&
+    catalog.data?.items.some((item) => item.id === install.variables && item.source === "community")
+  React.useEffect(() => {
+    if (!online) resetCheck()
+    if (!online || !configured) resetSync()
+    if (!online && remoteInstallFailed) resetInstall()
+  }, [online, configured, remoteInstallFailed, resetCheck, resetSync, resetInstall])
+  const busy = install.isPending || sync.isPending || preview.isPending || check.isPending
   const items = catalog.isSuccess ? catalog.data.items : []
+  const updates = items.filter(filters.可更新).length
   const term = search.trim().toLowerCase()
   const results = items.filter(
     (item) =>
@@ -133,27 +149,38 @@ export function ThemeMarket({
         >
           <Store aria-hidden />
           <span className="min-w-0 break-words">{uiText("主题市场")}</span>
+          {updates > 0 && (
+            <Badge variant="secondary">{uiText("可更新版本：{0}", [String(updates)])}</Badge>
+          )}
           <ChevronDown aria-hidden className="group-aria-expanded:rotate-180" />
         </Button>
-        {open && canInstall && (
+        {open && canInstall && catalog.isSuccess && (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            disabled={check.isPending}
-            onClick={() => check.mutate()}
+            disabled={!online || networkBusy || busy}
+            onClick={() => {
+              if (sync.isError) sync.reset()
+              if (install.isError) install.reset()
+              check.mutate()
+            }}
           >
             <RefreshCw aria-hidden className={check.isPending ? "motion-safe:animate-spin" : ""} />
             {uiText(check.isPending ? "检查更新中..." : "检查官方更新")}
           </Button>
         )}
-        {open && canInstall && catalog.isSuccess && catalog.data.catalogConfigured && (
+        {open && canInstall && catalog.isSuccess && (
           <Button
             type="button"
             variant="outline"
             size="sm"
-            disabled={busy}
-            onClick={() => sync.mutate()}
+            disabled={!online || !configured || networkBusy || busy}
+            onClick={() => {
+              if (check.isError) check.reset()
+              if (install.isError) install.reset()
+              sync.mutate()
+            }}
           >
             <RefreshCw aria-hidden className={sync.isPending ? "motion-safe:animate-spin" : ""} />
             {uiText(sync.isPending ? "正在同步目录…" : "同步社区目录")}
@@ -166,7 +193,7 @@ export function ThemeMarket({
             {catalog.isPending && <p role="status">{uiText("正在加载主题市场")}</p>}
             {catalog.isError && (
               <div className="flex flex-wrap items-center gap-2">
-                <p role="alert">{marketError(catalog.error, "无法加载主题市场")}</p>
+                <p role="alert">{uiText(themeActionError(catalog.error, "无法加载主题市场"))}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -179,22 +206,7 @@ export function ThemeMarket({
             )}
             {catalog.isSuccess && (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-                <span role="status" className="min-w-0 flex-1 basis-48 break-words">
-                  {!catalog.data.catalogConfigured ? (
-                    canInstall ? (
-                      <>
-                        {uiText("同步社区目录需配置市场公钥：")}
-                        <code className="break-all">{"LANQIN_THEME_CATALOG_PUBLIC_KEY"}</code>
-                      </>
-                    ) : (
-                      uiText("社区目录未启用")
-                    )
-                  ) : catalog.data.catalogSequence ? (
-                    uiText("社区目录序号：{0}", [String(catalog.data.catalogSequence)])
-                  ) : (
-                    uiText("社区目录尚未同步")
-                  )}
-                </span>
+                <CatalogStatus catalog={catalog.data} />
                 <Button asChild variant="link" size="sm" className="px-0">
                   <a
                     href={issues + "?template=submit-theme.yml"}
@@ -207,16 +219,25 @@ export function ThemeMarket({
                 </Button>
               </div>
             )}
-            {canInstall && sync.isError && (
-              <p role="alert">{marketError(sync.error, "同步失败，请检查市场公钥和网络后重试")}</p>
+            {canInstall && online && configured && sync.isError && (
+              <p role="alert">
+                {uiText(themeActionError(sync.error, "同步失败，请检查市场公钥和网络后重试"))}
+              </p>
             )}
-            {canInstall && sync.isSuccess && catalog.isSuccess && (
-              <p role="status">{uiText("社区目录已同步")}</p>
+            {canInstall &&
+              online &&
+              configured &&
+              sync.isSuccess &&
+              catalog.isSuccess &&
+              sync.data.sequence === catalog.data.catalogSequence && (
+                <p role="status">{uiText("社区目录已同步")}</p>
+              )}
+            {canInstall && online && check.isError && (
+              <p role="alert">
+                {uiText(themeActionError(check.error, "无法检查主题更新，请稍后重试"))}
+              </p>
             )}
-            {canInstall && check.isError && (
-              <p role="alert">{marketError(check.error, "无法检查主题更新，请稍后重试")}</p>
-            )}
-            {canInstall && check.data && (
+            {canInstall && online && check.data && (
               <div role="status" className="break-words rounded-md bg-muted px-3 py-2">
                 <strong>{check.data.tag}</strong> ·{" "}
                 {check.data.updates.length ? (
@@ -229,12 +250,12 @@ export function ThemeMarket({
                         return (theme ? themeName(theme.name, language) : themeId) + " " + version
                       })
                       .join(" · ")}
-                    <div>{uiText("请先升级服务端以获取新的可信主题目录。")}</div>
+                    <div>{uiText("升级邮箱服务端后，可离线安装新版官方主题。")}</div>
                   </>
-                ) : check.data.catalogAvailable === false ? (
-                  uiText("该发行版未提供可比较的市场主题")
+                ) : check.data.catalogAvailable !== true ? (
+                  uiText("该发行版的官方主题资源不完整，无法确认是否有更新")
                 ) : (
-                  uiText("官方主题目录已是最新")
+                  uiText("未发现更新的官方主题")
                 )}
               </div>
             )}
@@ -268,7 +289,13 @@ export function ThemeMarket({
                     ))}
                   </div>
                 </div>
-                {!results.length && <p role="status">{uiText("没有匹配的主题")}</p>}
+                {!results.length && (
+                  <p role="status">
+                    {uiText(
+                      filter === "可更新" && !term ? "当前目录中没有可安装的更新" : "没有匹配的主题"
+                    )}
+                  </p>
+                )}
                 {canInstall &&
                   install.isSuccess &&
                   items.some((item) => item.id === install.variables && item.installed) && (
@@ -355,10 +382,27 @@ export function ThemeMarket({
                                 size="sm"
                                 className="ml-auto"
                                 variant={installed ? "secondary" : "default"}
-                                disabled={busy}
-                                onClick={() => (installed ? onManage(id) : install.mutate(id))}
+                                disabled={
+                                  busy || (!installed && community && (!online || networkBusy))
+                                }
+                                onClick={() => {
+                                  if (installed) return onManage(id)
+                                  if (check.isError) check.reset()
+                                  if (sync.isError) sync.reset()
+                                  install.mutate(id)
+                                }}
                               >
-                                {uiText(installed ? "管理" : updateAvailable ? "并存安装" : "安装")}
+                                {uiText(
+                                  installed
+                                    ? "管理"
+                                    : community && !online
+                                      ? "需要联网"
+                                      : updateAvailable
+                                        ? "并存安装"
+                                        : community
+                                          ? "下载并安装"
+                                          : "离线安装"
+                                )}
                               </Button>
                             )}
                           </div>
@@ -372,7 +416,9 @@ export function ThemeMarket({
                             <p role="status">{uiText("正在验证并安装主题")}</p>
                           )}
                           {canInstall && installTarget && install.isError && (
-                            <p role="alert">{marketError(install.error, "主题安装失败")}</p>
+                            <p role="alert">
+                              {uiText(themeActionError(install.error, "主题安装失败"))}
+                            </p>
                           )}
                         </div>
                       </article>
@@ -393,6 +439,42 @@ export function ThemeMarket({
         )}
       </div>
     </section>
+  )
+}
+
+function CatalogStatus({ catalog }: { catalog: MarketCatalog }) {
+  const { catalogKeySource, catalogFingerprint, catalogSequence } = catalog
+  if (!hasCatalogKey(catalog)) {
+    return (
+      <span role="status">
+        {uiText(
+          catalogKeySource === "disabled"
+            ? "社区目录及已安装的社区主题已禁用"
+            : catalogKeySource === "invalid"
+              ? "市场公钥无效，社区主题不可用"
+              : "无法确认市场公钥，社区目录不可用"
+        )}
+      </span>
+    )
+  }
+  return (
+    <div className="flex min-w-0 flex-1 basis-48 flex-wrap items-baseline gap-x-3 gap-y-1">
+      <span role="status">
+        {catalogSequence
+          ? uiText("已缓存社区目录 #{0}", [String(catalogSequence)])
+          : uiText("暂无有效社区目录缓存")}
+      </span>
+      <details className="min-w-0">
+        <summary className="cursor-pointer">
+          {uiText(catalogKeySource === "custom" ? "自定义市场公钥" : "内置官方市场公钥")}
+        </summary>
+        <div className="mt-1 break-all">
+          {"SHA-256 · "}
+          <code>{catalogFingerprint}</code>
+        </div>
+        {catalogKeySource === "custom" && <div>{uiText("自定义公钥不改变官方目录地址。")}</div>}
+      </details>
+    </div>
   )
 }
 

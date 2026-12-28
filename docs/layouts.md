@@ -8,7 +8,7 @@
 
 ## 管理站点默认主题
 
-进入 **系统管理 → 系统设置 → 外观 → 主题中心**。这里管理的是网站界面，不是发给收件人的邮件模板。需要开发新主题，请看 [React 开发指南](themes.md) 或 [English guide](themes.en.md)。
+进入 **系统管理 → 系统设置 → 外观与主题 → 主题中心**。这里管理的是网站界面，不是发给收件人的邮件模板。需要开发新主题，请看 [React 开发指南](themes.md) 或 [English guide](themes.en.md)。
 
 1. 在「用户前台」或「管理后台」选择主题卡片。标题旁的标记显示已保存的主题和版本，卡片高亮表示待预览或应用的选择。
 2. 点击「预览主题」，切换页面、手机尺寸和深浅色。关闭预览不会写入配置。
@@ -24,25 +24,34 @@
 
 主题中心按区域列出支持该区域的内置主题和可信安装包。预览提供合成数据，但主题代码仍以应用权限运行，务必先审查。站点品牌、邮件模板和个人深浅色偏好独立于主题。
 
-## 官方主题市场（v1.6.0 开发中）
+## 主题市场
 
-**已发布的 v1.5.0 不含此功能。** 在「系统设置 → 外观 → 主题中心 → 官方主题市场」可找到 LanQin 的两款主题：**纸序**（`folio`，前后台）和 **青屿**（`grove`，仅前台），均为 1.0.0。
+进入「系统设置 → 外观与主题 → 主题中心 → 主题市场」。可按官方、社区、已安装或可更新筛选，也可搜索名称、作者、仓库和版本。两款官方主题均为 1.0.0：**纸序**（Folio，`folio`，前后台）和 **青屿**（Grove，`grove`，仅前台）。
 
-1. **浏览与预览**：有设置查看权限即可预览，不写入配置。目录只列当前 API 随附并校验的每款官方主题的最新版本。首次浏览、预览和安装均无需联网或配置外部公钥。
+1. **浏览与预览**：有设置查看权限即可预览官方主题，不写入配置。每款官方主题列出当前 API 随附并校验的最新版本。首次浏览、预览和安装均无需联网或配置外部公钥。社区主题须先安装才能预览。
 2. **安装与切换**：仅超级管理员可安装。新旧版本并存，不改变站点默认，也不自动开放给用户。升级或回退时，在对应区域选中目标版本并点击「应用主题」；如需开放个人选择，按版本单独授权。
-3. **检查更新**：仅超级管理员可主动联网检查。系统只比较固定公开仓库最新正式版的附件文件名，不下载或执行远端主题代码。若线上版本更高，先升级服务端获取新的可信目录，再安装并手动应用。
+3. **检查官方更新**：仅超级管理员可主动联网检查。系统只比较固定公开仓库最新正式版的附件文件名，不下载或执行远端主题代码。若线上版本更高，先升级服务端获取新的可信目录，再安装并手动应用。
 
 <a id="community-catalog"></a>
 
-## 同步社区目录（开发中）
+## 同步社区目录
 
-1. [独立模板](https://github.com/LanQin996/LanQin-Email-Theme-Starter)提供 React 预览与发布工作流。[市场仓库](https://github.com/LanQin996/LanQin-Email-Themes)受理[投稿](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml)、[更新](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=update-theme.yml)与[非敏感反馈](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=report-theme.yml)。漏洞或密钥泄露走[私密通道](https://github.com/LanQin996/LanQin-Email-Themes/blob/main/SECURITY.md)。
-2. 从独立可信渠道核验市场签名公钥，将单个 Ed25519 公钥（Base64 SPKI）配置到 API 环境变量 `LANQIN_THEME_CATALOG_PUBLIC_KEY`，重启 API 或重建容器。不要填作者密钥、私钥或自行下载信任根。留空时关闭社区目录与社区模块，不影响内置、官方包和另行配置的手动安装。
-3. 超级管理员在「主题中心 → 主题市场」点「同步社区目录」。只有手动同步才会获取市场仓最新正式 Release 的 `index.json` 和 `index.sig`。首次正式索引发布前无法同步。验签或网络失败时保留上一次有效目录；拒绝序号回退、替换已有版本或遗忘撤销记录。
-4. 通过分类与搜索核对来源、版本、源码提交和许可。社区包首次安装需联网，下载时核对附件 ID、ZIP 摘要、作者签名、安装 ID 和包内信息。只有安装后才能预览社区代码，预览不是沙箱。安装不改变默认布局和用户许可。
-5. 成功同步撤销记录后，该安装 ID 不再提供模块，用户许可与偏好清除，受影响的站点默认布局恢复经典。已加载的页面无法远程收回，请保存草稿后重新打开。离线缓存不会自行收到新的撤销通知；紧急情况应停用相关包或移除市场公钥、重启 API，提醒用户关闭旧页面。手动信任作者的 ZIP 不属于社区目录管理范围。
+1. 点击「投稿主题」可申请上架。[独立模板](https://github.com/LanQin996/LanQin-Email-Theme-Starter)提供 React 预览与发布工作流。[市场仓库](https://github.com/LanQin996/LanQin-Email-Themes)受理[投稿](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml)、[更新](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=update-theme.yml)与[非敏感反馈](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=report-theme.yml)。漏洞或密钥泄露走[私密通道](https://github.com/LanQin996/LanQin-Email-Themes/blob/main/SECURITY.md)。
+2. 默认信任官方市场签名公钥。只有超级管理员在「主题中心 → 主题市场」点击「同步社区目录」，系统才会从市场仓库最新正式 Release 获取 `index.json` 和 `index.sig`。打开页面、开启联网或检查官方更新都不会触发同步。[首版索引 market-1798461019](https://github.com/LanQin996/LanQin-Email-Themes/releases/tag/market-1798461019) 收录纸序与青屿，不是邮箱版本号。网络或验签失败时保留上一次有效目录；拒绝序号回退、替换已有版本或遗忘撤销记录。
+3. 核对来源、版本、源码提交和许可证。社区包安装需联网，下载时核对附件 ID、ZIP 摘要、作者签名、安装 ID 和包内信息。审核按版本进行，安装不会自动应用或开放。预览也会以应用权限运行代码，不是沙箱。
+4. 成功同步撤销记录后，服务端不再提供该社区安装 ID 的模块，清除其用户许可与偏好，受影响的站点默认布局恢复经典。已加载的页面无法远程收回，请保存草稿后关闭旧页面。手动信任的发布者及其安装包不由社区索引撤销。
 
-`POST /api/admin/theme-market/sync` 仅超管，发送 `application/json` 的 `{}`，成功返回 `{sequence:number}`。`GET /api/admin/theme-market` 额外返回 `catalogConfigured`、`catalogSequence` 和已审核社区条目。目录缓存和包均保存在原有 `system_settings` 中，无需新建表。
+### 联网开关与公钥
+
+| 目标 | 操作与范围 |
+| --- | --- |
+| 暂停联网 | 超级管理员可在主题中心切换「允许主题市场和 GitHub 联网」。关闭后，服务端拒绝同步、检查官方更新、下载社区包、第三方 GitHub 查询和安装。新页面仍可用已验签缓存和已安装包；官方预览与离线安装、手动上传 ZIP、管理主题不受影响。 |
+| 部署时锁定离线 | API 的 `LANQIN_THEME_MARKET_ENABLED` 默认 `true`，表示允许后台开关；`false` 或非法值强制关闭，优先于后台设置。解除锁定后检查后台开关，按需重新开启。 |
+| 使用官方目录 | `LANQIN_THEME_CATALOG_PUBLIC_KEY` 未设置或留空时使用内置 Ed25519 公钥。官方公钥指纹（SPKI DER 的 SHA-256）：`41dc6bab8c5eda94d7324b9ad043613a10743da4c94c5ea1d424dd882da2d3f6`。 |
+| 替换验签公钥 | `LANQIN_THEME_CATALOG_PUBLIC_KEY` 仅接受一个独立核验的 Ed25519 公钥（SPKI DER 的 Base64）。替换不改变官方市场仓库地址；格式错误时社区主题不可用，不会回退到官方公钥。不要填作者公钥或私钥。 |
+| 禁用社区来源 | 显式设置 `LANQIN_THEME_CATALOG_PUBLIC_KEY=off`，禁用社区目录及已安装社区模块。留空会恢复官方信任，**不是禁用**。官方离线包、独立配置的 `LANQIN_THEME_PUBLIC_KEYS` 不受影响。 |
+
+**断网不是撤销。** 目录和安装包保存在 `system_settings` 中，离线时无法获知新撤销。若需立即停用某个版本，先切换使用它的站点默认，撤销个人开放并卸载；若需停用全部社区模块，用 `off`。更改环境变量后重启 API 或重建对应容器，提醒用户重开页面。恢复联网后主动同步，核对目录序号和撤销结果。
 
 ## 安装签名包与开放个人选择
 
@@ -80,7 +89,7 @@
 
 - v1.5.0 静态导入个人中心，修复切换主题后进入 `/profile` 时旧的 `profile-*.js` 加载失败。旧标签页仍可能运行旧代码。保存工作后重载；若出现路由错误页，可重新加载、使用经典主题打开或返回首页。
 - 升级前备份数据库和配置，保留数据卷。同步部署匹配的 Web、API 和代理配置。自定义代理或 CDN 应让 `index.html` 重新验证缓存，缺失的 `/assets/` 文件返回 404，`/profile` 等页面路由仍回退到 `index.html`。清理缓存的旧入口页，避免把 HTML 当作脚本返回。
-- 回退到不支持签名包或个人选择的版本前，先将两侧站点默认改回目标版本支持的内置主题，撤销个人开放；需要保留的包和公钥另行备份。成套回退 Web、API 和代理配置，勿删除数据卷。
+- 降级到不支持市场或相应签名包的版本前，先将两侧站点默认改回目标版本支持的内置主题，撤销相关个人开放；需要保留的包和公钥另行备份。成套回退 Web、API 和代理配置，勿删除数据卷。重新升级后先核对联网策略和公钥，再同步撤销记录。详见[部署与回滚](docker-release-build.md#回滚)。
 
 ## 浏览器内部接口
 
@@ -97,15 +106,20 @@
 
 这些是 Web 内部接口，不属于开放 API。内置主题随 Web 构建更新；签名 ZIP 由 `/api/admin/react-themes` 管理，设置中保存的是 `zip-` 开头的安装 ID。
 
-### 官方市场接口（v1.6.0 开发中）
+### 主题市场接口
 
-两个 GET 均需 `admin.settings.view`。两个 POST 仅限超级管理员，均发送 `Content-Type: application/json` 和请求体 `{}`。
+下列 GET 需要 `admin.settings.view`。POST 仅限超级管理员，均发送 `Content-Type: application/json`；除 `/remote` 外，请求体均为 `{}`。
 
 | 接口 | 返回与含义 |
 | --- | --- |
-| `GET /api/admin/theme-market` | 本地目录 `{items:[{id:string,themeId:string,name:ThemeText,version:string,surfaces:("front"\|"admin")[],installed:boolean,updateAvailable:boolean}],...}`。仅当已安装可信旧版且尚未安装目录新版时，`updateAvailable` 为真。 |
-| `GET /api/admin/theme-market/{id}/module` | 预览用 ES 模块，无需先安装或保存。 |
-| `POST /api/admin/theme-market/{id}/install` | 安装目录中的指定包，返回与签名 ZIP 相同的 `InstalledTheme`。 |
+| `GET /api/admin/theme-market` | `items` 包含随 API 提供的官方主题和缓存的已审核社区版本，含安装与更新状态；只读本地数据。下方列出状态字段。 |
+| `GET /api/admin/theme-market/{id}/module` | 仅限官方包的安装前预览。已安装的社区包使用 `GET /api/admin/react-themes/{id}` 预览。 |
+| `POST /api/admin/theme-market/{id}/install` | 离线安装官方包或在线下载并验证指定社区版本，返回 `InstalledTheme`。 |
 | `POST /api/admin/theme-market/check` | 在线检查结果 `{tag:string,catalogAvailable:boolean,updates:[{themeId:string,version:string}]}`；如果正式版缺少可比较的市场附件，`catalogAvailable` 为假，不将其判定为已是最新。不修改本地目录。 |
+| `POST /api/admin/theme-market/sync` | 主动同步社区目录；成功返回 `{sequence:number}`。 |
+| `POST /api/admin/theme-market/remote` | 严格要求 `{"enabled":true}` 或 `{"enabled":false}`，不接受其他字段。返回 `{remoteEnabled,remoteLocked}`。部署锁定时请求开启返回 403。 |
 
-`{id}` 使用目录项的安装 ID（`zip-` 加 40 位小写十六进制字符），不是 `themeId`。`GET /api/admin/react-themes` 的安装项新增可选字段 `official?:boolean`，标识官方包。
+- `remoteEnabled:boolean` 是当前有效联网状态，`remoteLocked:boolean` 表示部署强制关闭。两者也由 `GET /api/admin/react-themes` 返回，该接口的 `configured` 仍只表示第三方发布者公钥配置状态。
+- `catalogConfigured:boolean` 表示有有效市场公钥，不代表联网或已同步。`catalogSequence:number` 为缓存序号；`catalogKeySource` 为 `official`、`custom`、`disabled` 或 `invalid`。`catalogFingerprint:string` 为公钥 SPKI DER 的 SHA-256 小写十六进制，无有效公钥时为空字符串。
+- `{id}` 是安装 ID（`zip-` 加 40 位小写十六进制字符），不是 `themeId`。安装项的可选标记 `official`、`community` 区分来源。
+- 联网关闭时，服务端对 `/sync`、`/check`、社区包下载、`POST /api/admin/react-themes/releases` 和 `POST /api/admin/react-themes/github` 返回 403。
