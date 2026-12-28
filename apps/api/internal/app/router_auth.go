@@ -44,6 +44,10 @@ func (a *App) Router() http.Handler {
 		r.Post("/auth/linuxdo/register", a.handleLinuxDoRegister)
 		r.Post("/auth/linuxdo/2fa", a.handleLinuxDoTwoFactor)
 		r.With(a.requireAuth).Get("/me", a.handleMe)
+		r.With(a.requireAuth).Get("/me/theme", a.handleGetPersonalTheme)
+		r.With(a.requireAuth).Post("/me/theme", a.handleSetPersonalTheme)
+		r.With(a.requireAuth).Get("/me/themes", a.handleListPersonalThemes)
+		r.With(a.requireAuth).Get("/me/themes/{id}", a.handlePersonalThemeModule)
 		r.With(a.requireAuth, a.requireAdminAccess).Get("/me/site-layout", a.handleGetAdminUILayout)
 		r.With(a.requireAuth, a.requireAdminAccess).Get("/me/react-themes/{id}", a.handleAdminThemeModule)
 		r.With(a.requireAuth).Get("/me/auth/linuxdo", a.handleLinuxDoIdentity)
@@ -202,6 +206,7 @@ func (a *App) Router() http.Handler {
 			r.With(a.requireSuperAdmin).Post("/admin/react-themes", a.handleUploadReactTheme)
 			r.With(a.requireSuperAdmin).Post("/admin/react-themes/releases", a.handleThemeRelease)
 			r.With(a.requireSuperAdmin).Post("/admin/react-themes/github", a.handleInstallGitHubTheme)
+			r.With(a.requireSuperAdmin).Post("/admin/react-themes/{id}/availability", a.handleSetThemeAvailability)
 			r.With(a.requireSuperAdmin).Delete("/admin/react-themes/{id}", a.handleDeleteReactTheme)
 			// Invite codes can grant permission groups, which makes creating one an
 			// authorization decision rather than a settings tweak. They are therefore

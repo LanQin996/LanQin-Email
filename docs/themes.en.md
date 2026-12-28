@@ -4,22 +4,24 @@
 
 Build **My Desk**: a split reader with a 36% message list, a bottom bar on phones and a custom admin overview. Everything else inherits Classic. LanQin still handles authentication, authorization, mail operations and isolated message rendering.
 
-Ship reviewed React source in the Web build or produce a signed ZIP (unreleased). Select themes under **System settings → Appearance → Theme center**.
+Ship reviewed React source in the Web build or produce a signed ZIP. Manage site defaults under **System settings → Appearance → Theme center**. Users can choose their own mailbox theme in Personal settings.
 
 ## 1. Start the studio
 
-Use Node.js 24 LTS, pnpm 10.34.10 and a system `tar` command for source archives. The studio requires no API, database or mail server. Generate the project from the revision you plan to deploy.
+Use Node.js 24 LTS, pnpm 10.34.10 and a system `tar` command for source archives. The studio requires no API, database or mail server. Match the project version to the site you plan to deploy.
 
-Run from the repository root. The destination must not exist, and its parent directory must already exist.
+**From a Release:** Extract `LanQin-React-Theme-Starter-<tag>.zip` (for example, `LanQin-React-Theme-Starter-v1.5.0.zip`). Enter the directory containing `package.json` and `pnpm-lock.yaml`. Keep the supplied lockfile and run only the last two commands below. This development project is not an installable theme.
+
+**From source:** Run all four commands from the repository root. The destination must not exist, and its parent directory must already exist.
 
 ```sh
 pnpm --dir apps/web run create:theme ../../../my-lanqin-theme
 cd ../my-lanqin-theme
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-The generator resolves its argument from `apps/web`, so the new project is a sibling of the repository. You can pass a quoted absolute path instead. If you already have a starter ZIP, extract it, enter the directory with `package.json` and run only the last two commands.
+The generator resolves its argument from `apps/web`, so the new project is a sibling of the repository. You can pass a quoted absolute path instead.
 
 Open the local URL Vite prints. The studio starts with **Ink**. Use **Component library** to browse each view and copy TSX examples. Compare against Classic and switch language, viewport and color mode. Only the areas declared by your theme appear.
 
@@ -175,7 +177,7 @@ Most host components render the supplied node directly. Passing `className` adds
 
 ## 5. Package and hand off
 
-### Signed ZIP (unreleased)
+### Signed ZIP
 
 Run these commands in the standalone project. Generate the Ed25519 key once; repeat only the second command for updates. Keep the private key outside the project. Never commit it or send it to the site.
 
@@ -186,7 +188,27 @@ pnpm run theme:zip ../publisher.pem
 
 Give `dist/<id>.zip` (1 MiB maximum) to a super admin or attach it to a public GitHub Release. GitHub’s automatic source ZIP is not installable. Verify the public key separately, set the printed `LANQIN_THEME_PUBLIC_KEYS` in the API environment (comma-separated Base64 SPKI keys), then restart the API or recreate its container. An empty value disables ZIP themes.
 
-In Theme center, a super admin can upload the ZIP or enter `owner/repo` and a tag (blank for the latest stable release), list assets and install one. **Even preview runs theme code with app privileges.** Review it first. Installation does not activate it. Settings viewers can preview; applying per area requires `admin.settings.update`. To roll back, select the previous package or Classic. A super admin can uninstall a package only after both areas stop using it.
+In Theme center, a super admin can upload the ZIP or enter `owner/repo` and a tag (blank for the latest stable release), list assets and install one. **A signature authenticates the publisher and content, not the safety of the code.** Even preview runs theme code with app privileges. Review it first.
+
+### Try the Ink example from a GitHub Release
+
+1. Use an isolated instance. `LanQin-Theme-Ink-<tag>.zip` is a signed installation example that looks like built-in Ink. If you just want the design, select built-in Ink instead.
+2. The matching `LanQin-Theme-Ink-<tag>.pub` contains an Ed25519 public key (Base64 SPKI) for that release’s example only. It is neither automatically trusted nor a permanent official key. Verify it through an independent trusted channel. Hosting both files in the same Release is not proof of authenticity. If verification is unavailable, do not install.
+3. Append the verified key contents to `LANQIN_THEME_PUBLIC_KEYS` and restart the API or recreate its container. Query this project’s GitHub repository with the exact tag and install the Ink ZIP. Enable **Allow users to select** for that package. In the mailbox theme list, choose the entry with a version and short ID, not built-in Ink.
+4. After testing, restore the site default for the test account, withdraw the package from personal selection and make sure neither site area uses it. Uninstall it, remove only the temporary key and restart the API or recreate its container.
+
+### Site defaults and personal choices
+
+Installation neither applies a package nor makes it selectable. Settings viewers can preview; setting a site default per area requires `admin.settings.update`. Only super admins can allow or withdraw individual signed packages that support webmail. Admin-only packages are ineligible. Uninstalling clears the package’s availability.
+
+In **Personal settings → Account profile → Appearance → Mailbox theme**, follow the site default or select any built-in theme or allowed package. Click **Save theme** and reload to apply it to your signed-in mailbox and profile only. Sign-in, registration, administration and other users are unaffected. Unavailable choices fall back to the site default.
+
+These browser endpoints belong to the host, not the theme SDK:
+
+- `GET /api/me/theme` returns `{themeId:string}`. An empty string means follow the site, including when a selection is unavailable. `POST /api/me/theme` accepts and returns the same shape. Send `{"themeId":""}` to reset.
+- `GET /api/me/themes` returns `{items:InstalledTheme[]}` containing only explicitly allowed, verified front-end packages. Use the installation `id`, not the manifest’s `themeId`. The client lists `classic`, `workbench`, `minimal` and `ink` separately; all four are always available.
+- `GET /api/me/themes/{id}` serves only an allowed, verified front-end module. `GET /api/me/react-themes/{id}` serves the admin module instead.
+- `GET /api/admin/react-themes` also returns `allowedIds:string[]`. Only a super admin can send `{allowed:boolean}` to `POST /api/admin/react-themes/{id}/availability`; success returns `{"ok":true}`.
 
 ### Source handoff
 
@@ -231,7 +253,7 @@ The full check covers shadcn rules, translations, ESLint, formatting, theme test
 
 | Test | Expected behavior |
 | --- | --- |
-| Login, registration, personal settings | Unchanged views inherit Classic. Forms, language and return navigation still work. |
+| Login, registration, personal settings | Save a personal choice, reload, open `/profile` from the mailbox gear and switch tabs. Sign-in and registration should keep the site theme. Withdraw the package and check fallback on reload. |
 | Local, external and shared mailboxes | Folder switching, search, compose and stars work as authorized. Read-only shares gain no send or organize actions. |
 | Split, compact and phone layouts | Test long subjects, opening and closing messages, dock, keyboard focus, all languages and both color modes. |
 | Bodies and attachments | HTML remains isolated. Check actual preview content, downloaded bytes, denied access, failure and cleanup separately. |
@@ -249,4 +271,6 @@ The full check covers shadcn rules, translations, ESLint, formatting, theme test
 | No effect or styles leaking | Check the ID, CSS scope, reading mode and deployed bundle. Save drafts before reloading. |
 | Packaging fails | Check `tar --version`, file extensions, directory names, symlinks and the required index.tsx. |
 
-Open `/admin?section=settings&tab=appearance&layout=classic` for temporary recovery. This neither writes settings nor bypasses access checks. Before removal, restore Classic wherever the theme was selected, remove the import, registry entry and source, then rebuild. If the app fails to start because of a module error, roll back to a known-good Web build.
+- Open `/profile?layout=classic` or `/admin?section=settings&tab=appearance&layout=classic` for temporary recovery. This neither writes settings nor bypasses access checks. Before removing a built-in theme, restore compatible defaults, remove its import, registry entry and source, then rebuild.
+- v1.5.0 imports Profile statically to fix failures fetching a separate `profile-*.js` after a theme switch. Save drafts before reloading older tabs. Configure proxies to revalidate `index.html`, return 404 for missing `/assets/` files and retain SPA fallback for page routes such as `/profile`.
+- Back up the database and configuration before upgrading. Before downgrading, switch both site defaults to supported built-ins and withdraw personal ZIP choices. Roll back Web, API and proxy configuration together and preserve data volumes.

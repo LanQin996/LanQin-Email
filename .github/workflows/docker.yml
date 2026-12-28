@@ -20,6 +20,8 @@ env:
 jobs:
   checks:
     name: Check web and api
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -60,10 +62,31 @@ jobs:
         working-directory: apps/api
         run: sudo env "PATH=$PATH" TMPDIR=/tmp go test ./internal/backup/maintenancehost -count=1 -timeout=2m
 
+      - name: Build and verify standalone React theme assets
+        env:
+          LANQIN_TEST_THEME_ASSETS: ${{ runner.temp }}/theme-assets
+          LANQIN_TEST_THEME_TAG: ${{ github.ref_name }}
+        run: |
+          python3 .github/scripts/build-theme-assets.py "$LANQIN_TEST_THEME_TAG" "$LANQIN_TEST_THEME_ASSETS"
+          cd apps/api
+          go test ./internal/app -run '^TestReleaseThemeInstall$' -count=1
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: theme-assets
+          path: |
+            ${{ runner.temp }}/theme-assets/*.zip
+            ${{ runner.temp }}/theme-assets/*.pub
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
   release:
-    name: Resolve release tag
+    name: Stage release and verify GitHub theme installation
     runs-on: ubuntu-latest
     needs: checks
+    permissions:
+      contents: write
     outputs:
       tag: ${{ steps.release.outputs.tag }}
       version: ${{ steps.release.outputs.version }}
@@ -82,6 +105,51 @@ jobs:
           echo "version=${version}" >> "$GITHUB_OUTPUT"
           echo "release_url=${release_url}" >> "$GITHUB_OUTPUT"
           echo "::notice::Docker release tag: ${tag}"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - uses: actions/download-artifact@v8
+        with:
+          name: theme-assets
+          path: ${{ runner.temp }}/theme-assets
+
+      - name: Stage public assets without replacing an existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="$GITHUB_REF_NAME"
+          assets="$RUNNER_TEMP/theme-assets"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            # Reruns must reuse the published example and its one-time public key.
+            gh release download "$tag" --dir "$RUNNER_TEMP/existing" --pattern "LanQin-Theme-Ink-$tag.*" --pattern "LanQin-React-Theme-Starter-$tag.zip"
+            cmp "$assets/LanQin-React-Theme-Starter-$tag.zip" "$RUNNER_TEMP/existing/LanQin-React-Theme-Starter-$tag.zip"
+            echo "LANQIN_TEST_THEME_ASSETS=$RUNNER_TEMP/existing" >> "$GITHUB_ENV"
+          else
+            gh release create "$tag" --verify-tag --prerelease --latest=false \
+              --title "LanQin Email $tag" --notes "Release validation in progress. Images are not ready yet." \
+              "$assets/LanQin-React-Theme-Starter-$tag.zip" "$assets/LanQin-Theme-Ink-$tag.zip" "$assets/LanQin-Theme-Ink-$tag.pub"
+            echo "LANQIN_TEST_THEME_ASSETS=$assets" >> "$GITHUB_ENV"
+          fi
+
+      - name: Download, verify, install and activate the public GitHub asset
+        working-directory: apps/api
+        env:
+          LANQIN_TEST_THEME_TAG: ${{ github.ref_name }}
+          LANQIN_TEST_THEME_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          # Public GitHub metadata may lag briefly after publication.
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if go test ./internal/app -run '^TestReleaseThemeInstall$' -count=1 -v; then exit 0; fi
+          done
+          exit 1
 
   docker:
     name: Build and publish ${{ matrix.name }}
@@ -196,15 +264,9 @@ jobs:
         shell: bash
         run: bash .github/scripts/generate-release-notes.sh release-notes.md
 
-      - name: Create or update GitHub release
+      - name: Promote verified GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          tag="${{ needs.release.outputs.tag }}"
-          title="LanQin Email ${tag}"
-          if gh release view "${tag}" >/dev/null 2>&1; then
-            gh release edit "${tag}" --title "${title}" --notes-file release-notes.md --latest
-          else
-            gh release create "${tag}" --verify-tag --title "${title}" --notes-file release-notes.md --latest
-          fi
+          gh release edit "$GITHUB_REF_NAME" --prerelease=false --notes-file release-notes.md --latest

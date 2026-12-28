@@ -8,9 +8,15 @@ import { ThemeContext } from "@lanqin/theme-sdk"
 import { useLanguage } from "@/lib/language"
 import { resolveFrontTemplate } from "@/themes/layouts/front/registry"
 import { themeAssets } from "@/themes/native"
-import { isBundle, loadTheme } from "@/lib/react-themes"
+import {
+  isBundle,
+  isPersonalBuiltIn,
+  loadPersonalTheme,
+  loadTheme,
+  personalThemeQuery,
+} from "@/lib/react-themes"
 
-type LayoutSnapshot = { id: string }
+type LayoutSnapshot = { id: string; personal?: Awaited<ReturnType<typeof loadPersonalTheme>> }
 
 function watchColorMode(notify: () => void) {
   const observer = new MutationObserver(notify)
@@ -26,9 +32,11 @@ const initialSettingsWaitMs = 1_200
 
 export function TemplateLayoutScope({
   surface,
+  userId,
   children,
 }: {
   surface: LayoutSurface
+  userId?: string
   children: React.ReactNode
 }) {
   const { search } = useLocation()
@@ -37,6 +45,7 @@ export function TemplateLayoutScope({
     <TemplateLayoutSession
       key={`${surface}:${forceClassic ? "recovery" : "normal"}`}
       surface={surface}
+      userId={surface === "front" && !forceClassic ? userId : undefined}
       forceClassic={forceClassic}
     >
       {children}
@@ -46,14 +55,21 @@ export function TemplateLayoutScope({
 
 function TemplateLayoutSession({
   surface,
+  userId,
   forceClassic,
   children,
 }: {
   surface: LayoutSurface
+  userId?: string
   forceClassic: boolean
   children: React.ReactNode
 }) {
   const [snapshot, setSnapshot] = React.useState<LayoutSnapshot>()
+  const [personalFailed, setPersonalFailed] = React.useState(false)
+  const preference = useQuery({
+    ...personalThemeQuery(userId),
+    refetchOnMount: "always",
+  })
   const front = useQuery({
     queryKey: publicLayoutKey,
     queryFn: api.publicSettings,
@@ -74,9 +90,34 @@ function TemplateLayoutSession({
   const [language] = useLanguage()
   const dark = React.useSyncExternalStore(watchColorMode, isDark)
   const requested = surface === "front" ? frontLayoutId : adminLayoutId
+  const waiting = !!userId && !preference.isFetchedAfterMount
+  const personalId =
+    userId && !waiting && !personalFailed && preference.isSuccess
+      ? preference.data.themeId
+      : undefined
 
   React.useLayoutEffect(() => {
-    if (forceClassic || snapshot || !current.isFetchedAfterMount) return
+    if (snapshot || !personalId) return
+    if (isPersonalBuiltIn(personalId)) {
+      setSnapshot({ id: personalId })
+      return
+    }
+    let cancelled = false
+    void loadPersonalTheme(personalId).then(
+      (personal) => {
+        if (!cancelled) setSnapshot((previous) => previous ?? { id: personalId, personal })
+      },
+      () => {
+        if (!cancelled) setPersonalFailed(true)
+      }
+    )
+    return () => {
+      cancelled = true
+    }
+  }, [snapshot, personalId])
+
+  React.useLayoutEffect(() => {
+    if (forceClassic || snapshot || waiting || personalId || !current.isFetchedAfterMount) return
     if (current.isError || !requested || !isBundle(requested)) {
       setSnapshot(current.isError ? classicSnapshot : { id: resolveLayout(requested, surface) })
       return
@@ -94,7 +135,16 @@ function TemplateLayoutSession({
     return () => {
       cancelled = true
     }
-  }, [requested, surface, snapshot, current.isError, current.isFetchedAfterMount, forceClassic])
+  }, [
+    requested,
+    surface,
+    snapshot,
+    current.isError,
+    current.isFetchedAfterMount,
+    forceClassic,
+    waiting,
+    personalId,
+  ])
   React.useEffect(() => {
     if (forceClassic || snapshot !== undefined) return
     // Bound the initial wait so slow preferences cannot block an entire page.
@@ -111,39 +161,44 @@ function TemplateLayoutSession({
   }, [requested, surface, forceClassic, snapshot])
 
   const active = forceClassic ? classicSnapshot : snapshot
+  const assets = active && (active.personal ?? themeAssets(active.id))
+  const themeId = assets?.themeId ?? active?.id
   const context = React.useMemo(() => {
     if (!active) return null
     return {
       surface,
       id: active.id,
-      front: surface === "front" ? resolveFrontTemplate(active.id) : undefined,
+      front:
+        surface === "front"
+          ? (active.personal?.registry.front(active.id) ?? resolveFrontTemplate(active.id))
+          : undefined,
     }
   }, [active, surface])
   React.useLayoutEffect(() => {
-    if (!active) return
+    if (!themeId) return
     const root = document.documentElement
-    root.dataset.lanqinTheme = themeAssets(active.id)?.themeId ?? active.id
+    root.dataset.lanqinTheme = themeId
     return () => {
       delete root.dataset.lanqinTheme
     }
-  }, [active])
+  }, [themeId])
 
   // Preserve the mounted application tree when a later poll or settings save
   // returns a different template. Re-entry or an explicit reload adopts it.
-  if (active === undefined) {
+  if (!themeId) {
     return <div className="min-h-svh bg-background" aria-hidden="true" />
   }
   return (
     <ThemeContext.Provider
       value={{
-        id: themeAssets(active.id)?.themeId ?? active.id,
+        id: themeId,
         surface,
         language,
         dark,
         preview: false,
       }}
     >
-      {themeAssets(active.id)?.css && <style>{themeAssets(active.id)?.css}</style>}
+      {assets?.css && <style>{assets.css}</style>}
       <TemplateLayoutContext.Provider value={context}>{children}</TemplateLayoutContext.Provider>
     </ThemeContext.Provider>
   )

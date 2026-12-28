@@ -86,6 +86,15 @@ jobs:
             exit 1
           fi
 
+      - name: Verify theme developer archive and signed example
+        env:
+          LANQIN_TEST_THEME_ASSETS: ${{ runner.temp }}/theme-assets
+          LANQIN_TEST_THEME_TAG: v0.0.0-ci
+        run: |
+          python3 .github/scripts/build-theme-assets.py "$LANQIN_TEST_THEME_TAG" "$LANQIN_TEST_THEME_ASSETS"
+          cd apps/api
+          go test ./internal/app -run '^TestReleaseThemeInstall$' -count=1
+
       - name: Vet api
         working-directory: apps/api
         run: go vet ./...

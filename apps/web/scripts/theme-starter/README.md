@@ -4,10 +4,10 @@
 
 ## 启动
 
-使用 Node.js 24 LTS、pnpm 10.34.10 和系统 `tar`。进入包含 `package.json` 的独立工程目录执行：
+从 Release 下载的是 `LanQin-React-Theme-Starter-<tag>.zip`，请先解压，不要上传至主题中心。使用 Node.js 24 LTS、pnpm 10.34.10 和系统 `tar`。进入含 `package.json` 和 `pnpm-lock.yaml` 的独立工程目录，按随包锁定的依赖安装：
 
 ```text
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
@@ -55,7 +55,7 @@ export default desk
 - 只声明支持的区域，未声明的组件回退到经典实现。useTheme() 提供 id、surface、language、dark 和 preview；useThemeText() 接受简中、繁中和英文文案。详见 src/theme-sdk/contract.ts。
 - 从 @lanqin/theme-ui 导入 Button、Badge、Card 等组件。主题只允许引用 SDK、UI、React 和主题目录中的相对路径。CSS 限定在 html[data-lanqin-theme="你的id"] 下，避免污染其他主题。
 
-## 签名 ZIP（尚未发布）
+## 签名 ZIP
 
 ```sh
 pnpm run theme:keygen ../publisher.pem
@@ -64,7 +64,9 @@ pnpm run theme:zip ../publisher.pem
 
 第一条只运行一次。Ed25519 私钥留在工程外，不提交、不上传。将 `dist/<id>.zip`（最大 1 MiB）交给超级管理员或附到公开 GitHub Release。独立核对公钥后，将输出的 `LANQIN_THEME_PUBLIC_KEYS` 配到 API 环境（Base64 SPKI，多个用逗号分隔），重启 API 或重建容器。
 
-超级管理员在主题中心上传或查询 `owner/repo` 的 Release 附件（标签留空取最新正式版）并安装。预览也会执行原生代码，务必先审查。安装不自动启用；有设置更新权限才能分区应用。回退选旧包或经典，前后台均停用后再卸载。
+超级管理员在主题中心上传或查询 `owner/repo` 的 Release 附件（标签留空取最新正式版）并安装。预览也会执行原生代码，务必先审查。安装既不自动应用，也不自动开放。设置管理员按权限分区应用站点默认；只有超级管理员能按安装包开放个人选择，且仅限支持前台的签名包。
+
+在「个人中心 → 账户资料 → 界面设置 → 邮箱主题」中选择跟随站点默认、任一内置主题或已开放的包，点击「保存主题」并重载。个人选择只影响登录后的邮箱和个人中心。请从邮箱点击齿轮进入 `/profile`，检查桌面和手机的导航及设置标签；临时恢复用 `/profile?layout=classic`。撤销开放后，原选择不可用时跟随站点默认。若要卸载，先将使用该包的站点默认切回旧包或经典。
 
 ## 源码打包与内置集成
 

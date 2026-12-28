@@ -41,18 +41,22 @@ LanQin Email 是一套可自托管的邮箱系统。前端使用 React 和 TypeS
 
 ## React 主题
 
-**想切换现有主题？** 进入「系统设置 → 外观 → 主题中心」，用示例数据预览，应用后重新打开对应页面。经典、工作台和墨笺支持前后台，极简收件箱仅供前台使用。详见[管理与恢复指南](./docs/layouts.md)。
+**只想换自己的主题？** 在「个人中心 → 账户资料 → 界面设置 → 邮箱主题」中选择跟随站点默认、经典、工作台、极简收件箱、墨笺，或超级管理员已开放的签名主题。点击「保存主题」后，下次重载生效，请先保存草稿。仅影响自己登录后的邮箱和个人中心，不改变登录页、注册页、管理后台或其他账号。所选主题不可用时跟随站点默认。可用 `/profile?layout=classic` 临时恢复经典。
 
-**想开发自己的主题？** 用 React 和 TSX 编写界面，不必启动 Go、数据库或邮件服务。准备好 Node.js 24 LTS 和 pnpm 10.34.10，在仓库根目录运行以下命令，脚手架会在仓库旁新建独立工程：
+**管理站点主题？** 在「系统设置 → 外观 → 主题中心」分别预览和应用前后台默认主题。极简收件箱仅限前台。独立核验发布者公钥并在 API 配置 `LANQIN_THEME_PUBLIC_KEYS` 后，超级管理员可上传签名 ZIP 或从公开 GitHub Release 安装。安装不会自动应用，也不会自动开放给用户；请审查后按前台安装包逐个开启「允许用户选择」。详见[管理与恢复指南](./docs/layouts.md)。
+
+**想开发自己的主题？** 从对应版本的 GitHub Release 下载并解压 `LanQin-React-Theme-Starter-<tag>.zip`。这是带冻结锁文件 `pnpm-lock.yaml` 的开发工程，**不能上传安装**。准备 Node.js 24 LTS 和 pnpm 10.34.10，在含 `package.json` 的目录执行最后两条命令。也可从仓库根目录执行全部四条命令，在仓库旁创建独立工程：
 
 ```sh
 pnpm --dir apps/web run create:theme ../../../my-lanqin-theme
 cd ../my-lanqin-theme
-pnpm install
+pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-打开 Vite 输出的本地地址，点击「官方组件库 → front.reader」复制示例，或直接编辑 `src/themes/ink/views.tsx`。只需实现想改的视图，邮件操作由主程序提供。审查后的源码可随 Web 构建发布。**尚未发布：** 配置可信公钥后，超级管理员也可上传原生 React 签名 ZIP 或从公开 GitHub Release 安装，再预览并应用。
+打开 Vite 输出的本地地址，点击「官方组件库 → front.reader」复制示例，或直接编辑 `src/themes/ink/views.tsx`。邮件操作由主程序提供。审查后的源码可以随 Web 构建发布，也可另行生成签名 ZIP。
+
+**升级至 v1.5.0：** 修复切换主题后进入 `/profile` 时独立的 `profile-*.js` 加载失败问题。请同步更新 Web、API 和代理规则。降级前先恢复内置默认主题，撤销对用户开放的 ZIP。缓存和回退步骤见[管理与恢复指南](./docs/layouts.md)。
 
 [主题开发完整指南](./docs/themes.md) · [官方组件速查](./apps/web/scripts/theme-starter/COMPONENTS.md) · [墨笺源码](./apps/web/src/themes/ink/) · [English guide](./docs/themes.en.md)
 

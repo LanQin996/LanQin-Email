@@ -136,11 +136,15 @@ func (a *App) readReactTheme(ctx context.Context, db themeReader, id string) (th
 	if err != nil {
 		return themeInfo{}, nil, err
 	}
+	return decodeStoredTheme(encoded, id, a.themeKeys())
+}
+
+func decodeStoredTheme(encoded, id string, keys []ed25519.PublicKey) (themeInfo, []byte, error) {
 	raw, err := base64.StdEncoding.DecodeString(encoded)
 	if err != nil {
-		return themeInfo{}, nil, err
+		return themeInfo{}, nil, errInvalidBundle
 	}
-	info, mod, err := verifyThemeZip(raw, a.themeKeys())
+	info, mod, err := verifyThemeZip(raw, keys)
 	if err != nil || info.ID != id {
 		return themeInfo{}, nil, errInvalidBundle
 	}
@@ -148,8 +152,23 @@ func (a *App) readReactTheme(ctx context.Context, db themeReader, id string) (th
 }
 
 func (a *App) handleListReactThemes(w http.ResponseWriter, r *http.Request) {
+	a.listReactThemes(w, r, false)
+}
+
+func (a *App) handleListPersonalThemes(w http.ResponseWriter, r *http.Request) {
+	a.listReactThemes(w, r, true)
+}
+
+func (a *App) listReactThemes(w http.ResponseWriter, r *http.Request, personal bool) {
 	key := keyColumnSQL(a.cfg.DBDriver)
-	rows, err := a.db.QueryContext(r.Context(), "SELECT "+key+",value FROM system_settings WHERE "+key+" LIKE ? ORDER BY updated_at DESC", themeSettingPrefix+"%")
+	// Read the bundle and its opt-in in one snapshot. The personal catalog
+	// never needs to load or decompress bundles that haven't been allowed.
+	query := "SELECT b." + key + ",b.value,p.value FROM system_settings b LEFT JOIN system_settings p ON p." +
+		key + "=REPLACE(b." + key + ",?,?) AND p.value='1' WHERE b." + key + " LIKE ?"
+	if personal {
+		query += " AND p.value IS NOT NULL"
+	}
+	rows, err := a.db.QueryContext(r.Context(), query+" ORDER BY b.updated_at DESC", themeSettingPrefix, themeAllowedPrefix, themeSettingPrefix+"%")
 	if err != nil {
 		respondError(w, 500, "theme storage unavailable")
 		return
@@ -158,9 +177,11 @@ func (a *App) handleListReactThemes(w http.ResponseWriter, r *http.Request) {
 	keys := a.themeKeys()
 	items := []themeInfo{}
 	disabled := []string{}
+	allowedIDs := []string{}
 	for rows.Next() {
 		var name, encoded string
-		if rows.Scan(&name, &encoded) != nil {
+		var allowed sql.NullString
+		if rows.Scan(&name, &encoded, &allowed) != nil {
 			respondError(w, 500, "theme storage unavailable")
 			return
 		}
@@ -168,10 +189,14 @@ func (a *App) handleListReactThemes(w http.ResponseWriter, r *http.Request) {
 		if !installedThemeID.MatchString(id) {
 			continue
 		}
-		raw, decodeErr := base64.StdEncoding.DecodeString(encoded)
-		info, _, err := verifyThemeZip(raw, keys)
-		if decodeErr != nil || err != nil || info.ID != id {
+		info, _, err := decodeStoredTheme(encoded, id, keys)
+		if err != nil {
 			disabled = append(disabled, id)
+			continue
+		}
+		if allowed.Valid && slices.Contains(info.Surfaces, "front") {
+			allowedIDs = append(allowedIDs, id)
+		} else if personal {
 			continue
 		}
 		items = append(items, info)
@@ -181,7 +206,11 @@ func (a *App) handleListReactThemes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
-	respondJSON(w, 200, map[string]any{"items": items, "disabled": disabled, "configured": len(keys) > 0})
+	if personal {
+		respondJSON(w, 200, map[string]any{"items": items})
+		return
+	}
+	respondJSON(w, 200, map[string]any{"items": items, "disabled": disabled, "configured": len(keys) > 0, "allowedIds": allowedIDs})
 }
 
 func (a *App) installReactTheme(w http.ResponseWriter, r *http.Request, raw []byte) {
@@ -213,7 +242,16 @@ func (a *App) handleUploadReactTheme(w http.ResponseWriter, r *http.Request) {
 	a.installReactTheme(w, r, raw)
 }
 
-// Serialize activation and removal on the same row across API replicas.
+// Serialize activation, removal, availability and personal ZIP selections
+// across replicas. Acquire the write lock before any snapshot reads.
+func (a *App) lockThemeSelection(ctx context.Context, tx *sql.Tx) error {
+	key := keyColumnSQL(a.cfg.DBDriver)
+	query := upsertSQL(a.cfg.DBDriver, "INSERT INTO system_settings("+key+",value,updated_at) VALUES(?,?,?)", "("+key+")",
+		"value=system_settings.value", "value=value")
+	_, err := tx.ExecContext(ctx, query, uiLayoutSettingKey, "{}", a.now().UTC().Format(time.RFC3339Nano))
+	return err
+}
+
 // Built-in-only changes continue to use the existing compare-and-swap.
 func (a *App) changeThemeSelection(ctx context.Context, patch uiLayoutSettings, remove string) (uiLayoutSettings, error) {
 	var next uiLayoutSettings
@@ -224,11 +262,7 @@ func (a *App) changeThemeSelection(ctx context.Context, patch uiLayoutSettings, 
 	defer tx.Rollback()
 	key := keyColumnSQL(a.cfg.DBDriver)
 	now := a.now().UTC().Format(time.RFC3339Nano)
-	insert := insertIgnoreSQL(a.cfg.DBDriver, "INSERT INTO system_settings("+key+",value,updated_at) VALUES(?,?,?)", "("+key+")")
-	if _, err = tx.ExecContext(ctx, insert, uiLayoutSettingKey, "{}", now); err != nil {
-		return next, err
-	}
-	if _, err = tx.ExecContext(ctx, "UPDATE system_settings SET value=value WHERE "+key+"=?", uiLayoutSettingKey); err != nil {
+	if err = a.lockThemeSelection(ctx, tx); err != nil {
 		return next, err
 	}
 	var raw string
@@ -239,6 +273,9 @@ func (a *App) changeThemeSelection(ctx context.Context, patch uiLayoutSettings, 
 	if remove != "" {
 		if next.FrontLayoutID == remove || next.AdminLayoutID == remove {
 			return next, errUILayoutConflict
+		}
+		if err = a.revokePersonalTheme(ctx, tx, remove); err != nil {
+			return next, err
 		}
 		_, err = tx.ExecContext(ctx, "DELETE FROM system_settings WHERE "+key+"=?", themeSettingPrefix+remove)
 	} else {
@@ -297,24 +334,37 @@ func (a *App) handleAdminThemeModule(w http.ResponseWriter, r *http.Request) {
 func (a *App) handlePreviewThemeModule(w http.ResponseWriter, r *http.Request) {
 	a.serveReactTheme(w, r, "preview")
 }
+func (a *App) handlePersonalThemeModule(w http.ResponseWriter, r *http.Request) {
+	a.serveReactTheme(w, r, "personal")
+}
 
 func (a *App) serveReactTheme(w http.ResponseWriter, r *http.Request, surface string) {
 	id := chi.URLParam(r, "id")
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
-	if surface != "preview" {
-		s, err := a.readUILayouts(r.Context())
-		if err != nil || (surface == "front" && s.FrontLayoutID != id) || (surface == "admin" && s.AdminLayoutID != id) {
-			http.NotFound(w, r)
-			return
-		}
-	}
-	info, mod, err := a.readReactTheme(r.Context(), a.db, id)
-	if err != nil || (surface != "preview" && !slices.Contains(info.Surfaces, surface)) {
+	mod, err := a.themeModule(r.Context(), id, surface)
+	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
 	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	_, _ = w.Write(mod)
+}
+
+func (a *App) themeModule(ctx context.Context, id, surface string) ([]byte, error) {
+	if surface == "personal" {
+		return a.readSelectableTheme(ctx, a.db, id)
+	}
+	if surface != "preview" {
+		s, err := a.readUILayouts(ctx)
+		if err != nil || (surface == "front" && s.FrontLayoutID != id) || (surface == "admin" && s.AdminLayoutID != id) {
+			return nil, errInvalidBundle
+		}
+	}
+	info, mod, err := a.readReactTheme(ctx, a.db, id)
+	if err != nil || (surface != "preview" && !slices.Contains(info.Surfaces, surface)) {
+		return nil, errInvalidBundle
+	}
+	return mod, nil
 }

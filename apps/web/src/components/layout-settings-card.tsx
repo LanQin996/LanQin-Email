@@ -4,6 +4,7 @@ import { Columns2, LayoutPanelTop, PanelLeft, Palette } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useMe } from "@/hooks/use-me"
 import { api, type PublicSettings, type UILayoutSettings } from "@/lib/api"
 import { uiText, useLanguage } from "@/lib/language"
 import {
@@ -35,11 +36,13 @@ export function LayoutSettingsCard({
   canInstall: boolean
 }) {
   const [language] = useLanguage()
+  const { data: me } = useMe()
   const displayedAdminLayout = useTemplateLayout("admin")
   const client = useQueryClient()
   const bundles = useQuery({
-    queryKey: bundleKey,
+    queryKey: [...bundleKey, me?.user.id],
     queryFn: listThemes,
+    enabled: !!me?.user.id,
     retry: false,
     refetchOnWindowFocus: true,
     refetchInterval: 60_000,

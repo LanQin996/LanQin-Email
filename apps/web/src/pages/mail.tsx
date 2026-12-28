@@ -1854,7 +1854,7 @@ export function MailPage() {
     toast({ title: "邮箱地址已复制" })
   }
   function openSettings() {
-    navigate("/profile")
+    navigate(urlParams.get("layout") === "classic" ? "/profile?layout=classic" : "/profile")
   }
   function accountControl(collapsed: boolean) {
     return (

@@ -43,3 +43,9 @@ jobs:
         run: |
           pnpm install --frozen-lockfile --filter lanqin-email-web...
           pnpm audit --audit-level moderate
+
+      - name: Audit standalone theme starter
+        run: |
+          node apps/web/scripts/create-lanqin-theme.mjs "$RUNNER_TEMP/lanqin-theme-starter"
+          cd "$RUNNER_TEMP/lanqin-theme-starter"
+          pnpm audit --audit-level moderate
