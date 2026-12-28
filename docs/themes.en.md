@@ -4,7 +4,7 @@
 
 Build **My Desk**: a split reader with a 36% message list, a bottom bar on phones and a custom admin overview. Everything else inherits Classic. LanQin still handles authentication, authorization, mail operations and isolated message rendering.
 
-Ship reviewed React source in the Web build or produce a signed ZIP. Manage site defaults under **System settings → Appearance → Theme center**. Users can choose their own mailbox theme in Personal settings.
+Ship reviewed React source in the Web build or produce a signed ZIP. Manage site defaults under **System settings → Appearance & themes → Theme center**. Users can choose their own mailbox theme in Personal settings.
 
 ## 1. Start the studio
 
@@ -179,11 +179,19 @@ Most host components render the supplied node directly. Passing `className` adds
 
 ## 5. Package and hand off
 
-### Official theme market (v1.6.0 in development, not in v1.5.0)
+### Theme marketplace
 
-Go to **System settings → Appearance → Theme center → Official theme market** for LanQin’s Folio (纸序, `folio`, webmail and admin) and Grove (青屿, `grove`, webmail only), both at 1.0.0. The API bundles and verifies the packages. Browsing, previewing and installing work offline without external keys, even on first use. Settings viewers can preview; only super admins can install or check for updates.
+Open **System settings → Appearance & themes → Theme center → Theme marketplace** for Folio (纸序, `folio`, webmail and admin) and Grove (青屿, `grove`, webmail only), both at 1.0.0. The API bundles and verifies both. Settings viewers can preview them offline and super admins can install them offline. Versions coexist. Apply upgrades and rollbacks manually and allow personal selection separately for each version.
 
-**Check for updates** compares asset filenames from the latest stable release of a fixed public repository. It never runs remote code. If a newer version exists, upgrade the server first, then install from its trusted catalog. Versions coexist. Apply upgrades and rollbacks manually and allow personal selection separately for each version.
+**Check official updates** compares asset filenames in the latest stable host release without running remote code. Upgrade the API before installing a newer bundled package. This check does not fetch the community catalog.
+
+**Community releases:** [Submit each version](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml) for review. The signed catalog has its own releases, starting with [market-1798461019](https://github.com/LanQin996/LanQin-Email-Themes/releases/tag/market-1798461019). Only a super admin clicking **Sync community catalog** fetches the index and signature. Review the pinned commit and version before installing. Community packages require online installation and verification before preview. Preview is not a sandbox.
+
+**API trust configuration:**
+
+- Unset or blank `LANQIN_THEME_CATALOG_PUBLIC_KEY` selects the built-in official Ed25519 key. Its SPKI DER SHA-256 fingerprint is `41dc6bab8c5eda94d7324b9ad043613a10743da4c94c5ea1d424dd882da2d3f6`. To override it, supply exactly one independently verified Ed25519 public key (base64 SPKI DER). This does not change the official repository. Invalid input never falls back to the built-in key.
+- Set `LANQIN_THEME_CATALOG_PUBLIC_KEY=off` to disable the community catalog and already installed community modules. Manual ZIP and GitHub installation use the separate `LANQIN_THEME_PUBLIC_KEYS` publisher list. Restart the API or recreate its container after an environment change.
+- `LANQIN_THEME_MARKET_ENABLED` defaults to `true`, so super admins can toggle **Allow marketplace and GitHub connections** in Theme center. False or invalid values force it off. There is no background sync. Disabling network access does **not** revoke themes: new pages can still use the verified cache and installed packages. Official previews, offline official installation, manual ZIP uploads and management remain available. Sync after reconnecting to receive revocations; close old tabs to stop running previously loaded code.
 
 ### Signed ZIP
 
@@ -218,12 +226,15 @@ These browser endpoints belong to the host, not the theme SDK:
 - `GET /api/me/themes/{id}` serves only an allowed, verified front-end module. `GET /api/me/react-themes/{id}` serves the admin module instead.
 - `GET /api/admin/react-themes` also returns `allowedIds:string[]`. Only a super admin can send `{allowed:boolean}` to `POST /api/admin/react-themes/{id}/availability`; success returns `{"ok":true}`.
 
-**Market endpoints (v1.6.0 in development):** Both GETs require `admin.settings.view`. Both POSTs require a super admin, `Content-Type: application/json` and body `{}`. Use the catalog `id` (`zip-` plus 40 lowercase hex digits), not `themeId`.
+**Market endpoints:** GET requires `admin.settings.view`. POST requires a super admin, `Content-Type: application/json` and body `{}` except for `/remote`. Use the installation `id` (`zip-` plus 40 lowercase hex digits), not `themeId`.
 
-- `GET /api/admin/theme-market` lists only the latest version of each theme pinned by this API build. Each item in `items` has `id`, `themeId`, `name` (`ThemeText`), `version`, `surfaces` (`front` and/or `admin`), `installed` and `updateAvailable`. The latter is true only if a trusted older version is installed and the bundled version is not.
-- `GET /api/admin/theme-market/{id}/module` serves a preview ES module without installing or saving.
-- `POST /api/admin/theme-market/{id}/install` returns the same `InstalledTheme` as a signed ZIP installation. Items in `GET /api/admin/react-themes` gain an optional `official?:boolean` flag.
-- `POST /api/admin/theme-market/check` returns `{tag:string,updates:[{themeId:string,version:string}]}` without changing the local catalog.
+- `GET /api/admin/theme-market` returns bundled and cached community `items`. `catalogConfigured` means a valid catalog key is available, not that sync has run. `catalogSequence` is the cached sequence. `catalogKeySource` is `official`, `custom`, `disabled` or `invalid`. `catalogFingerprint` is the lowercase hex SHA-256 of the DER public key, or an empty string.
+- Both this endpoint and `GET /api/admin/react-themes` report `remoteEnabled` (effective state) and `remoteLocked` (forced off by deployment). The latter endpoint's `configured` still refers to third-party publishers only.
+- `GET /api/admin/theme-market/{id}/module` previews bundled official themes. Use `GET /api/admin/react-themes/{id}` for installed community themes.
+- `POST /api/admin/theme-market/{id}/install` returns `InstalledTheme`. The installed list can include `official` or `community` flags.
+- `POST /api/admin/theme-market/check` returns `{tag:string,catalogAvailable:boolean,updates:[{themeId:string,version:string}]}`. A missing comparable set of release assets does not mean the catalog is current.
+- `POST /api/admin/theme-market/sync` returns `{sequence:number}` on success.
+- `POST /api/admin/theme-market/remote` accepts only `{"enabled":true}` or `{"enabled":false}` and returns `{remoteEnabled,remoteLocked}`. Enabling while locked returns 403. While offline, the server returns 403 for sync, official update checks, community downloads and third-party GitHub queries and installs.
 
 ### Source handoff
 
@@ -264,7 +275,7 @@ pnpm --dir apps/web run check
 
 The full check covers shadcn rules, translations, ESLint, formatting, theme tests, TypeScript and Vite. `pnpm --dir apps/web run check:themes` alone is not enough.
 
-5. Deploy the new **Web build** to a test instance with a matching API. Under **System settings → Appearance → Theme center**, preview My Desk and apply it to one or both areas. Reopen the area or reload after saving drafts. The server does not scan theme folders.
+5. Deploy the new **Web build** to a test instance with a matching API. Under **System settings → Appearance & themes → Theme center**, preview My Desk and apply it to one or both areas. Reopen the area or reload after saving drafts. The server does not scan theme folders.
 
 | Test | Expected behavior |
 | --- | --- |

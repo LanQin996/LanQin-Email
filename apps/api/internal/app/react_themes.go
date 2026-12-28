@@ -225,7 +225,15 @@ func (a *App) listReactThemes(w http.ResponseWriter, r *http.Request, personal b
 		respondJSON(w, 200, map[string]any{"items": items})
 		return
 	}
-	respondJSON(w, 200, map[string]any{"items": items, "disabled": disabled, "configured": len(keys) > 0, "allowedIds": allowedIDs})
+	remote, err := a.remoteThemeState(r.Context())
+	if err != nil {
+		respondError(w, 500, "theme storage unavailable")
+		return
+	}
+	respondJSON(w, 200, map[string]any{
+		"items": items, "disabled": disabled, "configured": len(keys) > 0, "allowedIds": allowedIDs,
+		"remoteEnabled": remote.Enabled, "remoteLocked": remote.Locked,
+	})
 }
 
 func (a *App) installReactTheme(w http.ResponseWriter, r *http.Request, raw []byte) {

@@ -43,13 +43,15 @@ Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 
 [Use the GitHub template](https://github.com/LanQin996/LanQin-Email-Theme-Starter/generate) · [Theme submission](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml) · [Review policy](https://github.com/LanQin996/LanQin-Email-Themes/blob/main/REVIEW_POLICY.md)
 
-The template includes the React studio and a signed release workflow. Submissions are reviewed per version. In the development build, a super admin can sync the community catalog after configuring an independently verified `LANQIN_THEME_CATALOG_PUBLIC_KEY`. This key does not authorize arbitrary uploads. [Catalog setup](docs/layouts.md#community-catalog).
+The template includes a React studio and a signed release workflow. Submit each version for review. A merge is not publication: the version must appear in a signed catalog. [First catalog: market-1798461019](https://github.com/LanQin996/LanQin-Email-Themes/releases/tag/market-1798461019).
 
 **For your account:** In **Personal settings → Account profile → Appearance → Mailbox theme**, follow the site default or choose Classic, Workbench, Minimal inbox, Ink or a signed theme made available by a super admin. Click **Save theme**. Save any drafts, then reload. It affects only your signed-in mailbox and profile, not sign-in, registration, administration or other accounts. If your choice becomes unavailable, you follow the site default. Open `/profile?layout=classic` for temporary recovery.
 
-**For the site:** In **System settings → Appearance → Theme center**, preview and apply defaults separately for webmail and administration. Minimal inbox is front-only. After verifying a publisher’s key and configuring `LANQIN_THEME_PUBLIC_KEYS` on the API, a super admin can upload a signed ZIP or install it from a public GitHub Release. Installation neither applies the theme nor makes it selectable. Enable **Allow users to select** for each reviewed front-end package separately. [Administration and recovery (中文)](./docs/layouts.md)
+**For the site:** In **System settings → Appearance & themes → Theme center**, preview and apply defaults separately for webmail and administration. Minimal inbox is front-only. After verifying a publisher’s key and configuring `LANQIN_THEME_PUBLIC_KEYS` on the API, a super admin can upload a signed ZIP or install it from a public GitHub Release. Installation neither applies the theme nor makes it selectable. Enable **Allow users to select** for each reviewed front-end package separately. [Administration and recovery (中文)](./docs/layouts.md)
 
-**Official theme market (v1.6.0 in development, not in v1.5.0):** Open **Theme center → Official theme market** to preview Folio (纸序, webmail and admin) or Grove (青屿, webmail only). The API bundles and verifies both packages. Even the first visit and installation work offline without external keys. Only super admins can install. Upgrades and rollbacks require manual selection; third-party ZIPs still require a trusted publisher key.
+**Theme center → Theme marketplace (v1.6.0):** Preview Folio (纸序, webmail and admin) and Grove (青屿, webmail only). The API bundles and verifies both. Super admins can install them offline, then apply or roll back a version manually.
+
+**Community themes:** The API trusts the official catalog key by default. Only a super admin clicking **Sync community catalog** fetches the index. Turning off **Allow marketplace and GitHub connections** blocks sync, downloads and update checks, not the verified cache or installed themes. It does **not** revoke packages. [Trust settings and recovery](docs/themes.en.md#theme-marketplace).
 
 **Building a theme?** Download `LanQin-React-Theme-Starter-<tag>.zip` from the matching GitHub Release and extract it. This is a development project with a frozen `pnpm-lock.yaml`, **not** a theme to upload. With Node.js 24 LTS and pnpm 10.34.10, run the last two commands in the folder containing `package.json`. Alternatively, run all four from the repository root to generate a sibling project:
 
@@ -224,6 +226,9 @@ See [`deploy/.env.example`](./deploy/.env.example) for the full configuration. C
 | `LANQIN_ALLOW_INSECURE_HTTP` | Allow non-HTTPS cookies; useful for local debugging. Also gates the localhost CORS allowance | `false` |
 | `LANQIN_TRUSTED_PROXY_COUNT` | Number of trusted reverse proxies in front of the API. `0` ignores forwarding headers and uses the TCP peer address; the bundled Compose setup puts Nginx in front, so it sets `1` | `0` |
 | `LANQIN_OPEN_REGISTRATION` | Enable public registration | `false` |
+| `LANQIN_THEME_MARKET_ENABLED` | Allow super admins to enable remote theme operations. False or invalid values force them off. | `true` |
+| `LANQIN_THEME_CATALOG_PUBLIC_KEY` | Blank trusts the official catalog key. Supply one Ed25519 public key (base64 SPKI DER) to replace it, or `off` to disable the catalog and installed community modules. | Blank |
+| `LANQIN_THEME_PUBLIC_KEYS` | Independent trusted publisher keys for manual ZIP and GitHub installations (comma-separated) | Blank |
 | `LANQIN_TWO_FACTOR_ENABLED` | Global 2FA feature toggle | `false` |
 | `LANQIN_TURNSTILE_ENABLED` | Enable Turnstile | `false` |
 | `LANQIN_SMTP_HOST` / `LANQIN_SMTP_PORT` | Webmail outbound SMTP | `127.0.0.1` / `25` |

@@ -51,6 +51,7 @@ func TestExternalDatabaseContract(t *testing.T) {
 			t.Run("community theme revocation", func(t *testing.T) {
 				assertCommunityLifecycle(t, communityFixtureFor(t, a))
 			})
+			t.Run("remote theme switch", func(t *testing.T) { assertThemeRemoteContract(t, a) })
 			t.Run("site appearance branding", func(t *testing.T) { assertSiteBrandingDatabaseContract(t, a) })
 			t.Run("encrypted backup destinations", func(t *testing.T) {
 				assertBackupDestinationDatabaseContract(t, a)

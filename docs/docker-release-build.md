@@ -27,13 +27,23 @@
 
 维护独立工程依赖时，重新生成脚手架，在独立工程目录运行 `pnpm install --lockfile-only --no-frozen-lockfile` 和 `pnpm audit`，审查后将更新的 `pnpm-lock.yaml` 同步到 `apps/web/scripts/theme-starter/`。在仓库根目录可用 `python .github/scripts/build-theme-assets.py v0.0.0-ci ../lanqin-theme-check` 验证打包，输出目录须为空。
 
-### 官方市场包维护（v1.6.0 开发中）
+### 官方市场包维护
 
-市场源码位于 `themes/folio`、`themes/grove`。每个版本的签名 ZIP 和对应公钥位于 `apps/api/internal/app/market`。请在独立环境中审查源码、依赖、顶层副作用和 CSS 作用域，确认可授予与应用相同的浏览器权限，再生成新的包。
+纸序（Folio，前后台）和青屿（Grove，仅前台）均为 1.0.0。市场源码位于 `themes/folio`、`themes/grove`。每个版本的签名 ZIP 和对应公钥位于 `apps/api/internal/app/market`。请在独立环境中审查源码、依赖、顶层副作用和 CSS 作用域，确认可授予与应用相同的浏览器权限，再生成新的包。
 
 1. 使用严格的三段数字版本号，修改主题须提升版本。执行 `python .github/scripts/build-theme-assets.py v0.0.0-ci ../lanqin-market-check --prepare-market`，使用新的空输出目录。该参数仅在归档与公钥都不存在时创建新版本，私钥随临时目录销毁。不要替换旧版本的 ZIP 或公钥。
 2. 将变更的源码和生成的 `.zip`、`.pub` 一同提交。常规 CI 不生成信任记录，而是从冻结的开发包重新构建并比较清单与模块内容；Go 测试验签。保留仍需支持的旧版本，否则使用这些版本的站点会回退。
-3. 预发布中的 `LanQin-Market-<主题 ID>-<版本>.zip` 供版本发现及归档。市场「检查更新」仅比较本仓库最新正式 Release 的附件名称。安装入口使用 API 编译时固定的包，不使用远程公钥。只有升级到含有新版包的 API 后，管理员才能并行安装新版，再按需更改默认值或开放个人选择。
+3. 预发布中的 `LanQin-Market-<主题 ID>-<版本>.zip` 供版本发现及归档。市场「检查官方更新」仅比较本仓库最新正式 Release 的附件名称。官方主题安装入口使用 API 编译时固定的包，不使用远程公钥。只有升级到含有新版包的 API 后，管理员才能并行安装新版，再按需更改默认值或开放个人选择。
+
+### 市场部署与验收
+
+邮箱镜像和[主题市场索引](https://github.com/LanQin996/LanQin-Email-Themes/releases/tag/market-1798461019)独立发布。首版索引 `market-1798461019` 不是镜像标签。社区作者通过[市场仓库申请收录](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml)，每个版本单独审核，邮箱发布流程不负责签发索引。
+
+1. 备份数据库、部署配置和现有版本标签。保持 Web、API 和代理配置匹配。将以下策略写入实际部署使用的 API 环境；仓库 Compose 从 `deploy/.env` 读取，保留现有配置，不要用示例文件覆盖。
+2. 默认无需添加市场公钥。`LANQIN_THEME_CATALOG_PUBLIC_KEY` 未设置或留空时信任内置官方 Ed25519 公钥，SPKI DER 的 SHA-256 为 `41dc6bab8c5eda94d7324b9ad043613a10743da4c94c5ea1d424dd882da2d3f6`。可用单个经核验的 Ed25519 公钥（SPKI DER 的 Base64）覆盖；格式错误不回退，覆盖不会改换仓库。若原先留空是为了禁用社区目录，升级前须显式设为 `off`，这也会禁用已安装社区模块。第三方 ZIP 和 GitHub 安装仍由 `LANQIN_THEME_PUBLIC_KEYS` 独立授权。运行容器不需要签名私钥。
+3. `LANQIN_THEME_MARKET_ENABLED` 默认 `true`，允许超级管理员在主题中心切换「允许主题市场和 GitHub 联网」；设为 `false` 或填入非法值会锁定关闭。变更环境后按原部署方式重建读取配置的容器（单体 `lanqin-email`，分体 `api`），仅重启旧容器不会重新读入环境文件。
+4. 在隔离实例打开「主题中心 → 主题市场」，核对联网状态、密钥来源与指纹。开启联网本身不会同步。由超级管理员点击「同步社区目录」，核对缓存序号与市场最新正式 Release；「检查官方更新」仅查官方包，不代替同步。
+5. 验证关闭联网后，服务端拒绝同步、官方更新检查、社区下载及第三方 GitHub 查询和安装；已验签缓存、已安装包、官方离线预览与安装、可信 ZIP 上传和管理仍可用。**关闭联网不会撤销包**，也无法获取新撤销记录。解除部署锁定后按需重新开启并主动同步。详见[市场管理](layouts.md#community-catalog)。
 
 ## 发布验证
 
@@ -52,6 +62,9 @@ docker buildx build --platform linux/amd64,linux/arm64 --file deploy/all-in-one/
 判断优化效果。
 
 ## 回滚
+
+- **主题回退**：在「主题中心」手动应用仍受信任的旧版或经典主题，撤销问题版本的个人选择许可，确认前后台均未引用后再卸载。需要立即停用所有社区模块时用 `LANQIN_THEME_CATALOG_PUBLIC_KEY=off` 并重建容器；请用户保存工作后关闭旧页面。
+- **镜像降级**：先将前后台切回目标版本支持的内置主题并撤销不兼容包的个人许可，再成套回退 Web、API 和代理配置。旧版本不一定支持联网锁，离线部署应另行确认出站限制。恢复新版后先检查公钥和联网策略，主动同步撤销记录后再开放社区包。
 
 构建问题可同时回退 `.github/workflows/docker.yml`、`deploy/api.Dockerfile`、
 `deploy/web.Dockerfile`、`deploy/all-in-one/Dockerfile` 的本次优化，再使用新的

@@ -121,9 +121,13 @@ func (a *App) installCommunityTheme(ctx context.Context, client *http.Client, id
 	if info, _, readErr := a.readReactTheme(ctx, a.db, id); readErr == nil && info.Community {
 		return info, nil
 	}
+	client = a.guardedThemeClient(client)
 	meta, err := fetchThemeResource(ctx, client, e.Repo+"/releases/tags/"+e.Tag, "application/vnd.github+json", 2<<20)
 	var release themeRelease
-	if err != nil || json.Unmarshal(meta, &release) != nil || release.Tag != e.Tag || release.Draft || release.Prerelease {
+	if err != nil {
+		return themeInfo{}, err
+	}
+	if json.Unmarshal(meta, &release) != nil || release.Tag != e.Tag || release.Draft || release.Prerelease {
 		return themeInfo{}, errInvalidBundle
 	}
 	var asset themeReleaseAsset

@@ -167,7 +167,17 @@ func (a *App) handleThemeMarket(w http.ResponseWriter, r *http.Request) {
 		respondError(w, 500, "theme storage unavailable")
 		return
 	}
-	respondJSON(w, 200, map[string]any{"items": items, "catalogConfigured": a.catalogKey() != nil, "catalogSequence": catalog.Sequence})
+	remote, err := a.remoteThemeState(r.Context())
+	if err != nil {
+		respondError(w, 500, "theme storage unavailable")
+		return
+	}
+	key, source := a.catalogTrust()
+	respondJSON(w, 200, map[string]any{
+		"items": items, "catalogConfigured": key != nil, "catalogSequence": catalog.Sequence,
+		"catalogKeySource": source, "catalogFingerprint": catalogFingerprint(key),
+		"remoteEnabled": remote.Enabled, "remoteLocked": remote.Locked,
+	})
 }
 
 func (a *App) handleMarketPreview(w http.ResponseWriter, r *http.Request) {
@@ -204,13 +214,16 @@ func (a *App) handleMarketInstall(w http.ResponseWriter, r *http.Request) {
 		a.saveVerifiedTheme(w, r, pkg.info, pkg.encoded)
 		return
 	}
+	if !a.allowRemoteTheme(w, r) {
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 24*time.Second)
 	defer cancel()
 	info, err := a.installCommunityTheme(ctx, themeGitHubClient(), id)
 	if errors.Is(err, sql.ErrNoRows) {
 		http.NotFound(w, r)
 	} else if err != nil {
-		respondError(w, 422, "community theme unavailable or verification failed")
+		respondThemeRemoteError(w, err, 422, "community theme unavailable or verification failed")
 	} else {
 		respondJSON(w, 200, info)
 	}
@@ -255,7 +268,7 @@ func marketUpdates(current []marketItem, assets []themeReleaseAsset) ([]marketUp
 }
 
 func (a *App) handleMarketUpdates(w http.ResponseWriter, r *http.Request) {
-	if !marketAction(w, r) {
+	if !marketAction(w, r) || !a.allowRemoteTheme(w, r) {
 		return
 	}
 	packages, err := officialPackages()
@@ -265,10 +278,10 @@ func (a *App) handleMarketUpdates(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 12*time.Second)
 	defer cancel()
-	raw, err := fetchThemeResource(ctx, themeGitHubClient(), marketRepository+"/releases/latest", "application/vnd.github+json", 2<<20)
+	raw, err := fetchThemeResource(ctx, a.guardedThemeClient(themeGitHubClient()), marketRepository+"/releases/latest", "application/vnd.github+json", 2<<20)
 	var release themeRelease
 	if err != nil || json.Unmarshal(raw, &release) != nil || release.Draft || !themeTagPattern.MatchString(release.Tag) {
-		respondError(w, 502, "release unavailable")
+		respondThemeRemoteError(w, err, 502, "release unavailable")
 		return
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
