@@ -205,6 +205,7 @@ func (a *App) Router() http.Handler {
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/theme-market/{id}/module", a.handleMarketPreview)
 			r.With(a.requireSuperAdmin).Post("/admin/theme-market/{id}/install", a.handleMarketInstall)
 			r.With(a.requireSuperAdmin).Post("/admin/theme-market/check", a.handleMarketUpdates)
+			r.With(a.requireSuperAdmin).Post("/admin/theme-market/sync", a.handleCatalogSync)
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/react-themes", a.handleListReactThemes)
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/react-themes/{id}", a.handlePreviewThemeModule)
 			r.With(a.requireSuperAdmin).Post("/admin/react-themes", a.handleUploadReactTheme)

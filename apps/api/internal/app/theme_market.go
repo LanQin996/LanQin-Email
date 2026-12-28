@@ -38,6 +38,7 @@ type marketPackage struct {
 
 type marketItem struct {
 	themeInfo
+	marketDetails
 	Installed       bool `json:"installed"`
 	UpdateAvailable bool `json:"updateAvailable"`
 }
@@ -155,7 +156,18 @@ func (a *App) handleThemeMarket(w http.ResponseWriter, r *http.Request) {
 		installed[pkg.info.ID] = encoded == pkg.encoded
 	}
 	w.Header().Set("Cache-Control", "private, no-store")
-	respondJSON(w, 200, map[string]any{"items": currentMarket(packages, installed)})
+	items := currentMarket(packages, installed)
+	catalog, err := a.loadThemeCatalog(r.Context(), a.db)
+	if err != nil {
+		// A missing/rotated catalog key must not take the offline store down.
+		catalog = themeCatalog{}
+	}
+	items, err = a.appendCommunityItems(r.Context(), items, catalog)
+	if err != nil {
+		respondError(w, 500, "theme storage unavailable")
+		return
+	}
+	respondJSON(w, 200, map[string]any{"items": items, "catalogConfigured": a.catalogKey() != nil, "catalogSequence": catalog.Sequence})
 }
 
 func (a *App) handleMarketPreview(w http.ResponseWriter, r *http.Request) {
@@ -187,12 +199,21 @@ func (a *App) handleMarketInstall(w http.ResponseWriter, r *http.Request) {
 	if !marketAction(w, r) {
 		return
 	}
-	pkg, ok := marketPackageByID(chi.URLParam(r, "id"))
-	if !ok {
-		http.NotFound(w, r)
+	id := chi.URLParam(r, "id")
+	if pkg, ok := marketPackageByID(id); ok {
+		a.saveVerifiedTheme(w, r, pkg.info, pkg.encoded)
 		return
 	}
-	a.saveVerifiedTheme(w, r, pkg.info, pkg.encoded)
+	ctx, cancel := context.WithTimeout(r.Context(), 24*time.Second)
+	defer cancel()
+	info, err := a.installCommunityTheme(ctx, themeGitHubClient(), id)
+	if errors.Is(err, sql.ErrNoRows) {
+		http.NotFound(w, r)
+	} else if err != nil {
+		respondError(w, 422, "community theme unavailable or verification failed")
+	} else {
+		respondJSON(w, 200, info)
+	}
 }
 
 type marketUpdate struct {

@@ -48,6 +48,9 @@ func TestExternalDatabaseContract(t *testing.T) {
 			t.Run("site appearance layouts", func(t *testing.T) { assertUILayoutDatabaseContract(t, a) })
 			t.Run("signed React themes", func(t *testing.T) { assertThemeLifecycle(t, a) })
 			t.Run("personal React themes", func(t *testing.T) { assertThemePreferenceContract(t, a) })
+			t.Run("community theme revocation", func(t *testing.T) {
+				assertCommunityLifecycle(t, communityFixtureFor(t, a))
+			})
 			t.Run("site appearance branding", func(t *testing.T) { assertSiteBrandingDatabaseContract(t, a) })
 			t.Run("encrypted backup destinations", func(t *testing.T) {
 				assertBackupDestinationDatabaseContract(t, a)

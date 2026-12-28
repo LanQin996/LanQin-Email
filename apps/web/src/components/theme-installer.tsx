@@ -111,7 +111,7 @@ export function ThemeInstaller({
   const entries = [
     ...data.items.map((t) => ({
       id: t.id,
-      official: t.official,
+      source: t.community ? "社区" : t.official ? "官方" : "手动安装",
       selectable: isBundle(t.id) && t.surfaces.includes("front"),
       title: themeName(t.name, language) + " · " + t.version,
     })),
@@ -119,7 +119,7 @@ export function ThemeInstaller({
       id,
       title: uiText("签名不可用"),
       selectable: false,
-      official: false,
+      source: undefined,
     })),
   ]
   return (
@@ -140,7 +140,7 @@ export function ThemeInstaller({
         <div className="space-y-4 rounded-md border p-4">
           {!data.configured ? (
             <p role="status" className="break-words text-sm">
-              {uiText("官方市场无需配置公钥。第三方 ZIP 和 GitHub 安装需配置受信任发布者公钥：")}
+              {uiText("手动上传 ZIP 或从 GitHub 安装需配置受信任发布者公钥：")}
               <code className="break-all">{"LANQIN_THEME_PUBLIC_KEYS"}</code>
             </p>
           ) : (
@@ -264,7 +264,7 @@ export function ThemeInstaller({
               )}
             </>
           )}
-          {entries.map(({ id, title, selectable, official }) => (
+          {entries.map(({ id, title, selectable, source }) => (
             <div
               key={id}
               ref={panel?.id === id ? target : undefined}
@@ -272,7 +272,7 @@ export function ThemeInstaller({
               className="flex flex-wrap items-center justify-between gap-2 rounded-md focus-within:bg-muted/60 focus-within:ring-4 focus-within:ring-muted/60"
             >
               <span id={`theme-name-${id}`} className="break-all">
-                {official && <Badge variant="secondary">{uiText("官方")}</Badge>} {title} ·{" "}
+                {source && <Badge variant="secondary">{uiText(source)}</Badge>} {title} ·{" "}
                 {id.slice(4, 10)}
               </span>
               {selectable && (

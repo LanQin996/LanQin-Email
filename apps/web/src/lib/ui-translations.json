@@ -18,16 +18,50 @@
     "en": "Theme saved. Reload the page to apply it."
   },
   "安装与管理主题": { "zh-TW": "安裝與管理佈景主題", "en": "Install and manage themes" },
-  "官方市场无需配置公钥。第三方 ZIP 和 GitHub 安装需配置受信任发布者公钥：": {
-    "zh-TW": "官方市集無需設定公鑰。第三方 ZIP 和 GitHub 安裝需設定受信任發行者公鑰：",
-    "en": "Official marketplace themes need no key setup. For third-party ZIP or GitHub installs, configure trusted publisher keys: "
+  "手动上传 ZIP 或从 GitHub 安装需配置受信任发布者公钥：": {
+    "zh-TW": "手動上傳 ZIP 或從 GitHub 安裝需設定受信任發行者公鑰：",
+    "en": "For manual ZIP uploads or GitHub installs, configure trusted publisher keys: "
   },
-  "官方主题市场": { "zh-TW": "官方佈景主題市集", "en": "Official theme marketplace" },
+  "主题市场": { "zh-TW": "佈景主題市集", "en": "Theme marketplace" },
   "官方": { "zh-TW": "官方", "en": "Official" },
-  "检查更新": { "zh-TW": "檢查更新", "en": "Check for updates" },
-  "正在加载官方主题": { "zh-TW": "正在載入官方佈景主題", "en": "Loading official themes…" },
-  "无法加载官方主题": { "zh-TW": "無法載入官方佈景主題", "en": "Could not load official themes" },
-  "暂无官方主题": { "zh-TW": "目前沒有官方佈景主題", "en": "No official themes available" },
+  "社区": { "zh-TW": "社群", "en": "Community" },
+  "手动安装": { "zh-TW": "手動安裝", "en": "Manual install" },
+  "可更新": { "zh-TW": "可更新", "en": "Updates" },
+  "检查官方更新": { "zh-TW": "檢查官方更新", "en": "Check official updates" },
+  "正在加载主题市场": { "zh-TW": "正在載入佈景主題市集", "en": "Loading theme marketplace…" },
+  "无法加载主题市场": {
+    "zh-TW": "無法載入佈景主題市集",
+    "en": "Could not load the theme marketplace"
+  },
+  "同步社区目录": { "zh-TW": "同步社群目錄", "en": "Sync community catalog" },
+  "正在同步目录…": { "zh-TW": "正在同步目錄…", "en": "Syncing catalog…" },
+  "同步社区目录需配置市场公钥：": {
+    "zh-TW": "同步社群目錄需設定市集公鑰：",
+    "en": "To sync the community catalog, configure the marketplace public key: "
+  },
+  "社区目录未启用": { "zh-TW": "社群目錄未啟用", "en": "Community catalog disabled" },
+  "社区目录尚未同步": { "zh-TW": "社群目錄尚未同步", "en": "Community catalog not synced yet" },
+  "社区目录序号：{0}": { "zh-TW": "社群目錄序號：{0}", "en": "Community catalog #{0}" },
+  "社区目录已同步": { "zh-TW": "社群目錄已同步", "en": "Community catalog synced" },
+  "同步失败，请检查市场公钥和网络后重试": {
+    "zh-TW": "同步失敗，請檢查市集公鑰與網路後重試",
+    "en": "Sync failed. Check the marketplace public key and network, then try again."
+  },
+  "搜索主题、作者或版本": {
+    "zh-TW": "搜尋佈景主題、作者或版本",
+    "en": "Search themes, authors or versions"
+  },
+  "筛选主题": { "zh-TW": "篩選佈景主題", "en": "Filter themes" },
+  "没有匹配的主题": { "zh-TW": "沒有符合的佈景主題", "en": "No matching themes" },
+  "投稿主题": { "zh-TW": "投稿佈景主題", "en": "Submit a theme" },
+  "举报主题": { "zh-TW": "檢舉佈景主題", "en": "Report theme" },
+  "验签安装后可预览": {
+    "zh-TW": "驗證簽章並安裝後即可預覽",
+    "en": "Preview after signature verification and installation"
+  },
+  "更新日志": { "zh-TW": "更新日誌", "en": "Changelog" },
+  "最低 SDK：{0}": { "zh-TW": "最低 SDK：{0}", "en": "Requires SDK {0} or later" },
+  "已审核源码": { "zh-TW": "已審核原始碼", "en": "Reviewed source" },
   "无法检查主题更新，请稍后重试": {
     "zh-TW": "無法檢查佈景主題更新，請稍後再試",
     "en": "Could not check for theme updates. Try again later."
@@ -60,7 +94,7 @@
   },
   "官方主题无需配置公钥。安装不会替换旧版、切换默认主题或自动开放给用户。": {
     "zh-TW": "官方佈景主題無需設定公鑰。安裝不會取代舊版、切換預設佈景主題或自動開放給使用者。",
-    "en": "No public key setup is needed. Installation keeps older versions, leaves defaults unchanged and does not grant users access."
+    "en": "Official themes need no key setup. Installation keeps older versions, leaves defaults unchanged and does not grant users access."
   },
   "原生主题可访问邮箱数据，仅安装已审查的可信代码。": {
     "zh-TW": "原生佈景主題可存取信箱資料，僅安裝已審查的可信程式碼。",

@@ -24,9 +24,10 @@ type themeReleaseAsset struct {
 	Size int64  `json:"size"`
 }
 type themeRelease struct {
-	Tag    string              `json:"tag_name"`
-	Assets []themeReleaseAsset `json:"assets"`
-	Draft  bool                `json:"draft"`
+	Prerelease bool                `json:"prerelease"`
+	Tag        string              `json:"tag_name"`
+	Assets     []themeReleaseAsset `json:"assets"`
+	Draft      bool                `json:"draft"`
 }
 
 var themeRepoPattern = regexp.MustCompile("^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,99}$")

@@ -8,6 +8,8 @@ Ship reviewed React source in the Web build or produce a signed ZIP. Manage site
 
 ## 1. Start the studio
 
+**For community submissions, [use the GitHub template](https://github.com/LanQin996/LanQin-Email-Theme-Starter/generate).** Edit `src/theme/` and `release.json` in your own repository, then follow the [template release instructions](https://github.com/LanQin996/LanQin-Email-Theme-Starter) to configure your publisher key. Submit the signed ZIP, public key and final `manifest.json` via a [market Issue](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml) or PR. Each version needs a new review. A merge is not publication. Do not submit simulated artifacts. This guide below uses the host generator's `src/themes/ink/` instead, with different packaging commands.
+
 Use Node.js 24 LTS, pnpm 10.34.10 and a system `tar` command for source archives. The studio requires no API, database or mail server. Match the project version to the site you plan to deploy.
 
 **From a Release:** Extract `LanQin-React-Theme-Starter-<tag>.zip` (for example, `LanQin-React-Theme-Starter-v1.5.0.zip`). Enter the directory containing `package.json` and `pnpm-lock.yaml`. Keep the supplied lockfile and run only the last two commands below. This development project is not an installable theme.

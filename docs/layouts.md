@@ -32,6 +32,18 @@
 2. **安装与切换**：仅超级管理员可安装。新旧版本并存，不改变站点默认，也不自动开放给用户。升级或回退时，在对应区域选中目标版本并点击「应用主题」；如需开放个人选择，按版本单独授权。
 3. **检查更新**：仅超级管理员可主动联网检查。系统只比较固定公开仓库最新正式版的附件文件名，不下载或执行远端主题代码。若线上版本更高，先升级服务端获取新的可信目录，再安装并手动应用。
 
+<a id="community-catalog"></a>
+
+## 同步社区目录（开发中）
+
+1. [独立模板](https://github.com/LanQin996/LanQin-Email-Theme-Starter)提供 React 预览与发布工作流。[市场仓库](https://github.com/LanQin996/LanQin-Email-Themes)受理[投稿](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml)、[更新](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=update-theme.yml)与[非敏感反馈](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=report-theme.yml)。漏洞或密钥泄露走[私密通道](https://github.com/LanQin996/LanQin-Email-Themes/blob/main/SECURITY.md)。
+2. 从独立可信渠道核验市场签名公钥，将单个 Ed25519 公钥（Base64 SPKI）配置到 API 环境变量 `LANQIN_THEME_CATALOG_PUBLIC_KEY`，重启 API 或重建容器。不要填作者密钥、私钥或自行下载信任根。留空时关闭社区目录与社区模块，不影响内置、官方包和另行配置的手动安装。
+3. 超级管理员在「主题中心 → 主题市场」点「同步社区目录」。只有手动同步才会获取市场仓最新正式 Release 的 `index.json` 和 `index.sig`。首次正式索引发布前无法同步。验签或网络失败时保留上一次有效目录；拒绝序号回退、替换已有版本或遗忘撤销记录。
+4. 通过分类与搜索核对来源、版本、源码提交和许可。社区包首次安装需联网，下载时核对附件 ID、ZIP 摘要、作者签名、安装 ID 和包内信息。只有安装后才能预览社区代码，预览不是沙箱。安装不改变默认布局和用户许可。
+5. 成功同步撤销记录后，该安装 ID 不再提供模块，用户许可与偏好清除，受影响的站点默认布局恢复经典。已加载的页面无法远程收回，请保存草稿后重新打开。离线缓存不会自行收到新的撤销通知；紧急情况应停用相关包或移除市场公钥、重启 API，提醒用户关闭旧页面。手动信任作者的 ZIP 不属于社区目录管理范围。
+
+`POST /api/admin/theme-market/sync` 仅超管，发送 `application/json` 的 `{}`，成功返回 `{sequence:number}`。`GET /api/admin/theme-market` 额外返回 `catalogConfigured`、`catalogSequence` 和已审核社区条目。目录缓存和包均保存在原有 `system_settings` 中，无需新建表。
+
 ## 安装签名包与开放个人选择
 
 1. 按[开发指南](themes.md)生成签名 ZIP。通过独立渠道核对发布者的 Ed25519 公钥，在 API 环境设置 `LANQIN_THEME_PUBLIC_KEYS`（Base64 SPKI，多个用逗号分隔），重启 API 或重建容器。留空禁用第三方 ZIP，不影响官方市场。切勿配置私钥。

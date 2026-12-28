@@ -67,7 +67,7 @@ func (a *App) readSelectableTheme(ctx context.Context, db themeReader, id string
 	if err != nil {
 		return nil, err
 	}
-	info, mod, err := decodeStoredTheme(encoded, id, a.themeKeys())
+	info, mod, err := a.decodeInstalledTheme(ctx, db, encoded, id)
 	if err != nil || !slices.Contains(info.Surfaces, "front") {
 		return nil, errInvalidBundle
 	}

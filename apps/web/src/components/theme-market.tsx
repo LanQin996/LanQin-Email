@@ -1,10 +1,12 @@
 import * as React from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { ChevronDown, Eye, RefreshCw, Store } from "lucide-react"
+import { ChevronDown, Eye, Github, RefreshCw, Store } from "lucide-react"
 import { LayoutPreviewDialog } from "@/components/layout-preview-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { uiText, useLanguage } from "@/lib/language"
+import { ApiError } from "@/lib/ui-errors"
 import {
   bundleKey,
   checkMarketUpdates,
@@ -12,9 +14,30 @@ import {
   listMarketThemes,
   loadMarketPreview,
   marketKey,
+  personalThemeKey,
+  reviewedSource,
+  syncMarketCatalog,
   type MarketTheme,
 } from "@/lib/react-themes"
 import { themeName, type LayoutSurface } from "@/themes/layouts/catalog"
+
+const issues = "https://github.com/LanQin996/LanQin-Email-Themes/issues/new"
+const filters = {
+  全部: () => true,
+  官方: (item: MarketTheme) => item.source !== "community",
+  社区: (item: MarketTheme) => item.source === "community",
+  已安装: (item: MarketTheme) => item.installed,
+  可更新: (item: MarketTheme) => item.updateAvailable,
+}
+type Filter = keyof typeof filters
+
+function marketAuthor(item: MarketTheme) {
+  return item.author || (item.source === "community" ? undefined : "LanQin")
+}
+
+function marketError(error: Error, fallback: string) {
+  return uiText(error instanceof ApiError && error.status === 403 ? "无权执行此操作" : fallback)
+}
 
 type PreviewTarget = {
   item: MarketTheme
@@ -33,23 +56,17 @@ export function ThemeMarket({
 }) {
   const [language] = useLanguage()
   const [open, setOpen] = React.useState(false)
+  const [search, setSearch] = React.useState("")
+  const [filter, setFilter] = React.useState<Filter>("全部")
   const panelId = React.useId()
   const client = useQueryClient()
   const catalog = useQuery({
     queryKey: [...marketKey, userId],
     queryFn: listMarketThemes,
     enabled: open,
+    refetchOnWindowFocus: true,
     retry: false,
     gcTime: 0,
-  })
-  const check = useMutation({ mutationFn: checkMarketUpdates })
-  const install = useMutation({
-    mutationFn: installMarketTheme,
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: bundleKey }),
-        client.invalidateQueries({ queryKey: marketKey }),
-      ]),
   })
   const preview = useMutation({
     mutationFn: async ({ item, surface, focusReturn }: PreviewTarget) => ({
@@ -60,7 +77,41 @@ export function ThemeMarket({
     }),
     gcTime: 0,
   })
-  const items = catalog.data ?? []
+  const refresh = () =>
+    Promise.all([
+      client.invalidateQueries({ queryKey: [...bundleKey, userId] }),
+      client.invalidateQueries({ queryKey: [...marketKey, userId] }),
+    ])
+  const check = useMutation({ mutationFn: checkMarketUpdates, gcTime: 0 })
+  const install = useMutation({ mutationFn: installMarketTheme, onSuccess: refresh, gcTime: 0 })
+  const sync = useMutation({
+    mutationFn: syncMarketCatalog,
+    gcTime: 0,
+    onSuccess: () => {
+      preview.reset()
+      install.reset()
+      return Promise.all([
+        refresh(),
+        client.invalidateQueries({ queryKey: [...personalThemeKey, userId] }),
+      ])
+    },
+  })
+  const busy = install.isPending || sync.isPending || preview.isPending
+  const items = catalog.isSuccess ? catalog.data.items : []
+  const term = search.trim().toLowerCase()
+  const results = items.filter(
+    (item) =>
+      filters[filter](item) &&
+      (!term ||
+        [
+          item.themeId,
+          ...Object.values(item.name),
+          marketAuthor(item),
+          item.repo,
+          item.version,
+          item.tag,
+        ].some((value) => value?.toLowerCase().includes(term)))
+  )
 
   return (
     <section className="min-w-0 rounded-lg border text-sm" data-lanqin-i18n-ignore>
@@ -77,7 +128,7 @@ export function ThemeMarket({
           }}
         >
           <Store aria-hidden />
-          <span className="min-w-0 break-words">{uiText("官方主题市场")}</span>
+          <span className="min-w-0 break-words">{uiText("主题市场")}</span>
           <ChevronDown aria-hidden className="group-aria-expanded:rotate-180" />
         </Button>
         {open && canInstall && (
@@ -89,17 +140,29 @@ export function ThemeMarket({
             onClick={() => check.mutate()}
           >
             <RefreshCw aria-hidden className={check.isPending ? "motion-safe:animate-spin" : ""} />
-            {uiText(check.isPending ? "检查更新中..." : "检查更新")}
+            {uiText(check.isPending ? "检查更新中..." : "检查官方更新")}
+          </Button>
+        )}
+        {open && canInstall && catalog.isSuccess && catalog.data.catalogConfigured && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => sync.mutate()}
+          >
+            <RefreshCw aria-hidden className={sync.isPending ? "motion-safe:animate-spin" : ""} />
+            {uiText(sync.isPending ? "正在同步目录…" : "同步社区目录")}
           </Button>
         )}
       </div>
       <div id={panelId} hidden={!open}>
         {open && (
           <div className="space-y-3 px-3 pb-3">
-            {catalog.isPending && <p role="status">{uiText("正在加载官方主题")}</p>}
+            {catalog.isPending && <p role="status">{uiText("正在加载主题市场")}</p>}
             {catalog.isError && (
               <div className="flex flex-wrap items-center gap-2">
-                <p role="alert">{uiText("无法加载官方主题")}</p>
+                <p role="alert">{marketError(catalog.error, "无法加载主题市场")}</p>
                 <Button
                   type="button"
                   variant="outline"
@@ -110,9 +173,40 @@ export function ThemeMarket({
                 </Button>
               </div>
             )}
-            {catalog.isSuccess && !items.length && <p role="status">{uiText("暂无官方主题")}</p>}
+            {catalog.isSuccess && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+                <span role="status" className="min-w-0 flex-1 basis-48 break-words">
+                  {!catalog.data.catalogConfigured ? (
+                    canInstall ? (
+                      <>
+                        {uiText("同步社区目录需配置市场公钥：")}
+                        <code className="break-all">{"LANQIN_THEME_CATALOG_PUBLIC_KEY"}</code>
+                      </>
+                    ) : (
+                      uiText("社区目录未启用")
+                    )
+                  ) : catalog.data.catalogSequence ? (
+                    uiText("社区目录序号：{0}", [String(catalog.data.catalogSequence)])
+                  ) : (
+                    uiText("社区目录尚未同步")
+                  )}
+                </span>
+                <Button asChild variant="link" size="sm" className="px-0">
+                  <a href={issues + "/choose"} target="_blank" rel="noopener noreferrer">
+                    <Github aria-hidden />
+                    {uiText("投稿主题")}
+                  </a>
+                </Button>
+              </div>
+            )}
+            {canInstall && sync.isError && (
+              <p role="alert">{marketError(sync.error, "同步失败，请检查市场公钥和网络后重试")}</p>
+            )}
+            {canInstall && sync.isSuccess && catalog.isSuccess && (
+              <p role="status">{uiText("社区目录已同步")}</p>
+            )}
             {canInstall && check.isError && (
-              <p role="alert">{uiText("无法检查主题更新，请稍后重试")}</p>
+              <p role="alert">{marketError(check.error, "无法检查主题更新，请稍后重试")}</p>
             )}
             {canInstall && check.data && (
               <div role="status" className="break-words rounded-md bg-muted px-3 py-2">
@@ -121,7 +215,9 @@ export function ThemeMarket({
                   <>
                     {check.data.updates
                       .map(({ themeId, version }) => {
-                        const theme = items.find((item) => item.themeId === themeId)
+                        const theme = items.find(
+                          (item) => item.source !== "community" && item.themeId === themeId
+                        )
                         return (theme ? themeName(theme.name, language) : themeId) + " " + version
                       })
                       .join(" · ")}
@@ -134,26 +230,74 @@ export function ThemeMarket({
                 )}
               </div>
             )}
-            {items.length > 0 && (
+            {catalog.isSuccess && (
               <>
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,19rem),1fr))] gap-3">
-                  {items.map((item) => {
+                <div className="flex flex-wrap items-center gap-2">
+                  <Input
+                    type="search"
+                    className="min-w-0 flex-1 basis-56"
+                    aria-label={uiText("搜索主题、作者或版本")}
+                    placeholder={uiText("搜索主题、作者或版本")}
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                  />
+                  <div
+                    role="group"
+                    aria-label={uiText("筛选主题")}
+                    className="flex flex-wrap gap-1"
+                  >
+                    {(Object.keys(filters) as Filter[]).map((key) => (
+                      <Button
+                        key={key}
+                        type="button"
+                        size="sm"
+                        variant={filter === key ? "secondary" : "ghost"}
+                        aria-pressed={filter === key}
+                        onClick={() => setFilter(key)}
+                      >
+                        {uiText(key)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                {!results.length && <p role="status">{uiText("没有匹配的主题")}</p>}
+                {canInstall &&
+                  install.isSuccess &&
+                  items.some((item) => item.id === install.variables && item.installed) && (
+                    <p role="status">{uiText("已安装。默认主题和用户可选范围未改变。")}</p>
+                  )}
+                <div className="space-y-2">
+                  {results.map((item) => {
                     const { id, installed, updateAvailable } = item
+                    const community = item.source === "community"
+                    const author = marketAuthor(item)
                     const installTarget = install.variables === id
                     const previewTarget = preview.variables?.item.id === id
                     return (
                       <article
                         key={id}
-                        aria-label={themeName(item.name, language)}
-                        className="min-w-0 overflow-hidden rounded-md border bg-card"
+                        aria-label={themeName(item.name, language) + " · " + item.version}
+                        className="flex min-w-0 flex-col overflow-hidden rounded-md border bg-card md:flex-row md:items-center"
                       >
-                        <MarketThumbnail themeId={item.themeId} />
-                        <div className="space-y-2 p-3">
+                        {!community && (
+                          <div className="md:w-44 md:shrink-0">
+                            <MarketThumbnail themeId={item.themeId} />
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1 space-y-2 p-3">
                           <div className="flex flex-wrap items-center gap-2">
-                            <strong>{themeName(item.name, language)}</strong>
-                            <span className="text-xs text-muted-foreground">
-                              {uiText("作者：{0}", ["LanQin"])} · {item.version}
-                            </span>
+                            <Badge variant={community ? "outline" : "secondary"}>
+                              {uiText(community ? "社区" : "官方")}
+                            </Badge>
+                            <strong className="break-all">
+                              <bdi>{themeName(item.name, language)}</bdi>
+                            </strong>
+                            <span>{item.version}</span>
+                            {author && (
+                              <bdi className="break-all text-muted-foreground">
+                                {uiText("作者：{0}", [author])}
+                              </bdi>
+                            )}
                             <Badge
                               className="ml-auto"
                               variant={installed ? "secondary" : "outline"}
@@ -163,34 +307,47 @@ export function ThemeMarket({
                               )}
                             </Badge>
                           </div>
+                          <MarketDetails item={item} />
                           <div className="flex flex-wrap items-center gap-2">
-                            {item.surfaces.map((surface) => (
-                              <Button
-                                key={surface}
-                                type="button"
-                                size="sm"
-                                variant="outline"
-                                className="gap-1 px-2"
-                                disabled={preview.isPending}
-                                onClick={(event) =>
-                                  preview.mutate({
-                                    item,
-                                    surface,
-                                    focusReturn: event.currentTarget,
-                                  })
-                                }
-                              >
-                                <Eye aria-hidden />
-                                {uiText(surface === "front" ? "前台预览" : "后台预览")}
-                              </Button>
-                            ))}
+                            {community && !installed ? (
+                              <span className="text-muted-foreground">
+                                {item.surfaces
+                                  .map((surface) =>
+                                    uiText(surface === "front" ? "用户前台" : "管理后台")
+                                  )
+                                  .join(" · ")}
+                                {" · "}
+                                {uiText("验签安装后可预览")}
+                              </span>
+                            ) : (
+                              item.surfaces.map((surface) => (
+                                <Button
+                                  key={surface}
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="gap-1 px-2"
+                                  disabled={busy}
+                                  onClick={(event) =>
+                                    preview.mutate({
+                                      item,
+                                      surface,
+                                      focusReturn: event.currentTarget,
+                                    })
+                                  }
+                                >
+                                  <Eye aria-hidden />
+                                  {uiText(surface === "front" ? "前台预览" : "后台预览")}
+                                </Button>
+                              ))
+                            )}
                             {canInstall && (
                               <Button
                                 type="button"
                                 size="sm"
                                 className="ml-auto"
                                 variant={installed ? "secondary" : "default"}
-                                disabled={install.isPending || catalog.isError}
+                                disabled={busy}
                                 onClick={() => (installed ? onManage(id) : install.mutate(id))}
                               >
                                 {uiText(installed ? "管理" : updateAvailable ? "并存安装" : "安装")}
@@ -207,10 +364,7 @@ export function ThemeMarket({
                             <p role="status">{uiText("正在验证并安装主题")}</p>
                           )}
                           {canInstall && installTarget && install.isError && (
-                            <p role="alert">{uiText("主题安装失败")}</p>
-                          )}
-                          {canInstall && installTarget && install.isSuccess && installed && (
-                            <p role="status">{uiText("已安装。默认主题和用户可选范围未改变。")}</p>
+                            <p role="alert">{marketError(install.error, "主题安装失败")}</p>
                           )}
                         </div>
                       </article>
@@ -222,11 +376,58 @@ export function ThemeMarket({
                 </div>
               </>
             )}
-            {preview.data && <LayoutPreviewDialog {...preview.data} onClose={preview.reset} />}
+            {preview.data &&
+              items.some(
+                (item) =>
+                  item.id === preview.data.id && (item.source !== "community" || item.installed)
+              ) && <LayoutPreviewDialog {...preview.data} onClose={preview.reset} />}
           </div>
         )}
       </div>
     </section>
+  )
+}
+
+function MarketDetails({ item }: { item: MarketTheme }) {
+  const source = reviewedSource(item)
+  const report =
+    issues +
+    "?title=" +
+    encodeURIComponent("[Report] " + item.themeId + " " + item.version + " (" + item.id + ")")
+  return (
+    <div className="space-y-1 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <code className="break-all">{item.themeId}</code>
+        {item.license && <bdi className="break-all">{item.license}</bdi>}
+        {item.minSdk && <span>{uiText("最低 SDK：{0}", [item.minSdk])}</span>}
+        {source && (
+          <a
+            href={source}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="break-all underline underline-offset-2"
+          >
+            {uiText("已审核源码")} · {item.repo}@{item.sourceCommit?.slice(0, 7)}
+          </a>
+        )}
+        <a
+          href={report}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2"
+        >
+          {uiText("举报主题")}
+        </a>
+      </div>
+      {item.changelog && (
+        <details>
+          <summary className="cursor-pointer">{uiText("更新日志")}</summary>
+          <div className="whitespace-pre-wrap break-words py-1 text-sm text-foreground">
+            {item.changelog}
+          </div>
+        </details>
+      )}
+    </div>
   )
 }
 
