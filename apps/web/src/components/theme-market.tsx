@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { uiText, useLanguage } from "@/lib/language"
 import { ApiError } from "@/lib/ui-errors"
+import { activeAdminLayoutKey, managedLayoutsKey, publicLayoutKey } from "@/lib/template-layout"
 import {
   bundleKey,
   checkMarketUpdates,
@@ -93,6 +94,9 @@ export function ThemeMarket({
       return Promise.all([
         refresh(),
         client.invalidateQueries({ queryKey: [...personalThemeKey, userId] }),
+        client.invalidateQueries({ queryKey: [...managedLayoutsKey, userId] }),
+        client.invalidateQueries({ queryKey: publicLayoutKey }),
+        client.invalidateQueries({ queryKey: activeAdminLayoutKey }),
       ])
     },
   })
@@ -192,7 +196,11 @@ export function ThemeMarket({
                   )}
                 </span>
                 <Button asChild variant="link" size="sm" className="px-0">
-                  <a href={issues + "/choose"} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={issues + "?template=submit-theme.yml"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     <Github aria-hidden />
                     {uiText("投稿主题")}
                   </a>
@@ -392,7 +400,7 @@ function MarketDetails({ item }: { item: MarketTheme }) {
   const source = reviewedSource(item)
   const report =
     issues +
-    "?title=" +
+    "?template=report-theme.yml&title=" +
     encodeURIComponent("[Report] " + item.themeId + " " + item.version + " (" + item.id + ")")
   return (
     <div className="space-y-1 text-xs text-muted-foreground">
