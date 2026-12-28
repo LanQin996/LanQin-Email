@@ -24,9 +24,17 @@
 
 主题中心按区域列出支持该区域的内置主题和可信安装包。预览提供合成数据，但主题代码仍以应用权限运行，务必先审查。站点品牌、邮件模板和个人深浅色偏好独立于主题。
 
+## 官方主题市场（v1.6.0 开发中）
+
+**已发布的 v1.5.0 不含此功能。** 在「系统设置 → 外观 → 主题中心 → 官方主题市场」可找到 LanQin 的两款主题：**纸序**（`folio`，前后台）和 **青屿**（`grove`，仅前台），均为 1.0.0。
+
+1. **浏览与预览**：有设置查看权限即可预览，不写入配置。目录只列当前 API 随附并校验的每款官方主题的最新版本。首次浏览、预览和安装均无需联网或配置外部公钥。
+2. **安装与切换**：仅超级管理员可安装。新旧版本并存，不改变站点默认，也不自动开放给用户。升级或回退时，在对应区域选中目标版本并点击「应用主题」；如需开放个人选择，按版本单独授权。
+3. **检查更新**：仅超级管理员可主动联网检查。系统只比较固定公开仓库最新正式版的附件文件名，不下载或执行远端主题代码。若线上版本更高，先升级服务端获取新的可信目录，再安装并手动应用。
+
 ## 安装签名包与开放个人选择
 
-1. 按[开发指南](themes.md)生成签名 ZIP。通过独立渠道核对发布者的 Ed25519 公钥，在 API 环境设置 `LANQIN_THEME_PUBLIC_KEYS`（Base64 SPKI，多个用逗号分隔），重启 API 或重建容器。留空禁用 ZIP 主题，切勿配置私钥。
+1. 按[开发指南](themes.md)生成签名 ZIP。通过独立渠道核对发布者的 Ed25519 公钥，在 API 环境设置 `LANQIN_THEME_PUBLIC_KEYS`（Base64 SPKI，多个用逗号分隔），重启 API 或重建容器。留空禁用第三方 ZIP，不影响官方市场。切勿配置私钥。
 2. 仅超级管理员可在「安装与管理主题」上传签名 ZIP（最大 1 MiB），或输入 GitHub 公开仓库 `owner/repo` 和标签（留空取最新正式版），点「查询发布资源」→「下载并安装」。请选择发布者附加的 ZIP，不是源码归档。
 3. **安装、应用为站点默认、允许个人选择是三件事。** 新安装的包默认不应用、不开放。设置管理员按权限选择站点默认；只有超级管理员可按安装 ID 开放或撤销支持前台的签名包。仅后台包不能开放；四款内置前台主题始终可选。
 4. 不同版本可共存，按版本和短 ID 区分。撤销开放不改变站点默认；若要彻底停用，先把使用该包的前后台都切到旧包或经典，再撤销开放并由超级管理员卸载。卸载会清理该安装 ID 的开放许可。
@@ -76,3 +84,16 @@
 - 站点标题与图标继续使用独立的 branding 和 favicon 接口。
 
 这些是 Web 内部接口，不属于开放 API。内置主题随 Web 构建更新；签名 ZIP 由 `/api/admin/react-themes` 管理，设置中保存的是 `zip-` 开头的安装 ID。
+
+### 官方市场接口（v1.6.0 开发中）
+
+两个 GET 均需 `admin.settings.view`。两个 POST 仅限超级管理员，均发送 `Content-Type: application/json` 和请求体 `{}`。
+
+| 接口 | 返回与含义 |
+| --- | --- |
+| `GET /api/admin/theme-market` | 本地目录 `{items:[{id:string,themeId:string,name:ThemeText,version:string,surfaces:("front"\|"admin")[],installed:boolean,updateAvailable:boolean}],...}`。仅当已安装可信旧版且尚未安装目录新版时，`updateAvailable` 为真。 |
+| `GET /api/admin/theme-market/{id}/module` | 预览用 ES 模块，无需先安装或保存。 |
+| `POST /api/admin/theme-market/{id}/install` | 安装目录中的指定包，返回与签名 ZIP 相同的 `InstalledTheme`。 |
+| `POST /api/admin/theme-market/check` | 在线检查结果 `{tag:string,catalogAvailable:boolean,updates:[{themeId:string,version:string}]}`；如果正式版缺少可比较的市场附件，`catalogAvailable` 为假，不将其判定为已是最新。不修改本地目录。 |
+
+`{id}` 使用目录项的安装 ID（`zip-` 加 40 位小写十六进制字符），不是 `themeId`。`GET /api/admin/react-themes` 的安装项新增可选字段 `official?:boolean`，标识官方包。

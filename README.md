@@ -45,6 +45,8 @@ Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 
 **For the site:** In **System settings → Appearance → Theme center**, preview and apply defaults separately for webmail and administration. Minimal inbox is front-only. After verifying a publisher’s key and configuring `LANQIN_THEME_PUBLIC_KEYS` on the API, a super admin can upload a signed ZIP or install it from a public GitHub Release. Installation neither applies the theme nor makes it selectable. Enable **Allow users to select** for each reviewed front-end package separately. [Administration and recovery (中文)](./docs/layouts.md)
 
+**Official theme market (v1.6.0 in development, not in v1.5.0):** Open **Theme center → Official theme market** to preview Folio (纸序, webmail and admin) or Grove (青屿, webmail only). The API bundles and verifies both packages. Even the first visit and installation work offline without external keys. Only super admins can install. Upgrades and rollbacks require manual selection; third-party ZIPs still require a trusted publisher key.
+
 **Building a theme?** Download `LanQin-React-Theme-Starter-<tag>.zip` from the matching GitHub Release and extract it. This is a development project with a frozen `pnpm-lock.yaml`, **not** a theme to upload. With Node.js 24 LTS and pnpm 10.34.10, run the last two commands in the folder containing `package.json`. Alternatively, run all four from the repository root to generate a sibling project:
 
 ```sh

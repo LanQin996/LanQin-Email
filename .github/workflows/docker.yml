@@ -129,11 +129,16 @@ jobs:
             # Reruns must reuse the published example and its one-time public key.
             gh release download "$tag" --dir "$RUNNER_TEMP/existing" --pattern "LanQin-Theme-Ink-$tag.*" --pattern "LanQin-React-Theme-Starter-$tag.zip"
             cmp "$assets/LanQin-React-Theme-Starter-$tag.zip" "$RUNNER_TEMP/existing/LanQin-React-Theme-Starter-$tag.zip"
+            gh release download "$tag" --dir "$RUNNER_TEMP/existing" --pattern 'LanQin-Market-*.zip'
+            for package in "$assets"/LanQin-Market-*.zip; do
+              cmp "$package" "$RUNNER_TEMP/existing/$(basename "$package")"
+            done
             echo "LANQIN_TEST_THEME_ASSETS=$RUNNER_TEMP/existing" >> "$GITHUB_ENV"
           else
             gh release create "$tag" --verify-tag --prerelease --latest=false \
               --title "LanQin Email $tag" --notes "Release validation in progress. Images are not ready yet." \
-              "$assets/LanQin-React-Theme-Starter-$tag.zip" "$assets/LanQin-Theme-Ink-$tag.zip" "$assets/LanQin-Theme-Ink-$tag.pub"
+              "$assets/LanQin-React-Theme-Starter-$tag.zip" "$assets/LanQin-Theme-Ink-$tag.zip" "$assets/LanQin-Theme-Ink-$tag.pub" \
+              "$assets"/LanQin-Market-*.zip
             echo "LANQIN_TEST_THEME_ASSETS=$assets" >> "$GITHUB_ENV"
           fi
 

@@ -1,18 +1,29 @@
 import * as React from "react"
 import type { ImperativePanelHandle } from "react-resizable-panels"
-import { Archive, FileText, Inbox, Mail, PanelLeft, PencilLine, Send, Star } from "lucide-react"
+import {
+  Archive,
+  FileText,
+  Inbox,
+  Mail,
+  PanelLeft,
+  PencilLine,
+  RefreshCcw,
+  Send,
+  SlidersHorizontal,
+  Star,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card } from "@/components/ui/card"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { uiText, useLanguage } from "@/lib/language"
-import { getAdminLayoutTemplate } from "@/themes/layouts/admin/registry"
+import { nativeThemes } from "@/themes/native"
 import { FrontAuthLayout } from "@/themes/layouts/front/front-auth-layout"
-import { resolveFrontTemplate } from "@/themes/layouts/front/registry"
 import { cn } from "@/lib/utils"
-import { layoutCatalog, themeName, type LayoutSurface } from "@/themes/layouts/catalog"
+import { themeName, type LayoutSurface } from "@/themes/layouts/catalog"
 
 type Sample = {
+  registry?: typeof nativeThemes
   id: string
   surface: LayoutSurface
   page: string
@@ -31,7 +42,12 @@ export function ThemePreviewSample(props: Sample) {
   if (props.surface === "admin") return <AdminSample {...props} />
   if (props.page === "login" || props.page === "register") {
     return (
-      <FrontAuthLayout page={props.page} layoutId={props.id} brand={brand}>
+      <FrontAuthLayout
+        page={props.page}
+        layoutId={props.id}
+        brand={brand}
+        template={props.registry?.front(props.id)}
+      >
         <div className="space-y-5">
           <strong className="text-xl">{uiText(props.page === "login" ? "登录" : "注册")}</strong>
           <Fields />
@@ -58,9 +74,9 @@ function Fields() {
   )
 }
 
-function FrontSample({ id, mobile, page }: Sample) {
+function FrontSample({ id, mobile, page, registry = nativeThemes }: Sample) {
   const ref = React.useRef<ImperativePanelHandle>(null)
-  const template = resolveFrontTemplate(id)
+  const template = registry.front(id)
   const {
     desktop: Desktop,
     reader: Reader,
@@ -214,7 +230,12 @@ function FrontSample({ id, mobile, page }: Sample) {
         preview
         sidebarPanelRef={ref}
         onSidebarToggle={() => {}}
-        identity={identity}
+        identity={
+          <>
+            {identity}
+            {!profile && !iconNavigation && compose}
+          </>
+        }
         userMenu={identity}
         mailboxSwitcher={!profile && <Badge variant="outline">{address}</Badge>}
         composeButton={!profile && compose}
@@ -253,10 +274,16 @@ function FrontSample({ id, mobile, page }: Sample) {
         toolbar={
           profile ? (
             <strong>{uiText("个人中心")}</strong>
-          ) : template.desktopId === "classic" || iconNavigation ? (
-            <Inbox />
           ) : (
-            compose
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="icon" variant="ghost" aria-label={uiText("刷新邮件")}>
+                <RefreshCcw />
+              </Button>
+              <Button size="sm" variant="outline">
+                <SlidersHorizontal />
+                {uiText("全部邮件")}
+              </Button>
+            </div>
           )
         }
         search={!profile && search}
@@ -266,10 +293,10 @@ function FrontSample({ id, mobile, page }: Sample) {
   )
 }
 
-function AdminSample({ id, page, mobile }: Sample) {
+function AdminSample({ id, page, mobile, registry = nativeThemes }: Sample) {
   const [language] = useLanguage()
-  const name = layoutCatalog.find((theme) => theme.id === id)?.name ?? "经典主题"
-  const { Shell, Overview } = getAdminLayoutTemplate(id)
+  const name = registry.catalog.find((theme) => theme.id === id)?.name ?? "经典主题"
+  const { Shell, Overview } = registry.admin(id)
   const links = ["概览", "用户", "域名", "邮箱账号", "系统设置"].map((label, i) => ({
     key: String(i),
     href: "#",

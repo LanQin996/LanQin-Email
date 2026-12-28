@@ -6,10 +6,12 @@ import { ThemePreviewFrame } from "./theme-preview-frame"
 import { ThemePreviewSample } from "./theme-preview-sample"
 import { uiText, useLanguage } from "@/lib/language"
 import { layoutCatalog, themeName, type LayoutSurface } from "@/themes/layouts/catalog"
+import type { createBundle } from "@/themes/native"
 
 type Props = {
   surface: LayoutSurface
   id: string
+  bundle?: ReturnType<typeof createBundle>
   focusReturn?: HTMLElement
   onClose: () => void
 }
@@ -26,12 +28,13 @@ const pages = {
   ],
 } as const
 
-export function LayoutPreviewDialog({ surface, id, focusReturn, onClose }: Props) {
+export function LayoutPreviewDialog({ surface, id, bundle, focusReturn, onClose }: Props) {
   const [language] = useLanguage()
   const [mobile, setMobile] = React.useState(false)
   const [dark, setDark] = React.useState(false)
   const [page, setPage] = React.useState<string>(pages[surface][0].id)
-  const name = layoutCatalog.find((item) => item.id === id)?.name ?? "经典主题"
+  const catalog = bundle?.registry.catalog ?? layoutCatalog
+  const name = catalog.find((item) => item.id === id)?.name ?? "经典主题"
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -85,8 +88,20 @@ export function LayoutPreviewDialog({ surface, id, focusReturn, onClose }: Props
         <p className="text-sm text-muted-foreground">{uiText("预览使用示例数据，不会应用主题")}</p>
         <div className="min-w-0" data-layout-preview={id} data-lanqin-i18n-ignore>
           <LayoutBoundary layoutId={id} fallback={<p role="alert">{uiText("主题预览失败")}</p>}>
-            <ThemePreviewFrame id={id} surface={surface} mobile={mobile} dark={dark}>
-              <ThemePreviewSample id={id} surface={surface} page={page} mobile={mobile} />
+            <ThemePreviewFrame
+              id={id}
+              surface={surface}
+              mobile={mobile}
+              dark={dark}
+              assets={bundle}
+            >
+              <ThemePreviewSample
+                id={id}
+                surface={surface}
+                page={page}
+                mobile={mobile}
+                registry={bundle?.registry}
+              />
             </ThemePreviewFrame>
           </LayoutBoundary>
         </div>

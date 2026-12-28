@@ -1,0 +1,120 @@
+html[data-lanqin-theme="folio"] {
+  --background: 42 42% 96%;
+  --foreground: 30 20% 15%;
+  --card: 45 56% 98%;
+  --primary: 24 18% 16%;
+  --primary-foreground: 42 42% 97%;
+  --muted: 39 28% 90%;
+  --muted-foreground: 30 11% 37%;
+  --accent: 36 41% 86%;
+  --border: 35 19% 75%;
+  --input: 35 16% 63%;
+  --sidebar-background: 40 29% 92%;
+  --folio-seal: 12 56% 39%;
+  --folio-type: Georgia, "Songti SC", "Noto Serif CJK SC", "PMingLiU", serif;
+  --radius: 0.375rem;
+  --ring: var(--folio-seal);
+  --secondary: var(--muted);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --card-foreground: var(--foreground);
+  --secondary-foreground: var(--foreground);
+  --accent-foreground: var(--foreground);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+}
+
+html[data-lanqin-theme="folio"].dark {
+  --background: 30 11% 12%;
+  --foreground: 41 30% 91%;
+  --card: 30 10% 15%;
+  --primary: 41 34% 89%;
+  --primary-foreground: 28 15% 12%;
+  --muted: 32 10% 20%;
+  --muted-foreground: 36 16% 71%;
+  --accent: 28 22% 26%;
+  --border: 34 12% 32%;
+  --input: 33 14% 42%;
+  --sidebar-background: 30 11% 10%;
+  --folio-seal: 17 68% 69%;
+}
+
+html[data-lanqin-theme="folio"] .folio-auth {
+  background: hsl(var(--sidebar-background));
+}
+
+html[data-lanqin-theme="folio"] .folio-masthead {
+  border-block: 4px double hsl(var(--foreground));
+  padding-block: 1.25rem;
+  font-family: var(--folio-type);
+  letter-spacing: 0.04em;
+}
+
+html[data-lanqin-theme="folio"] .folio-endmark {
+  margin-top: 2rem;
+  background: hsl(var(--folio-seal));
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-inline: auto;
+  outline: 1px solid hsl(var(--folio-seal));
+  outline-offset: 3px;
+}
+
+html[data-lanqin-theme="folio"] .folio-spread {
+  grid-template-columns: clamp(15rem, 33%, 29rem) minmax(0, 1fr);
+  border-top: 3px double hsl(var(--foreground));
+}
+
+html[data-lanqin-theme="folio"] .folio-entry {
+  border-inline-start: 3px solid transparent;
+  font-variant-numeric: tabular-nums;
+}
+
+html[data-lanqin-theme="folio"] .folio-entry[data-compact="false"] {
+  font-family: var(--folio-type);
+}
+
+html[data-lanqin-theme="folio"] .folio-entry[data-unread="true"] {
+  border-inline-start-color: hsl(var(--folio-seal));
+}
+
+html[data-lanqin-theme="folio"] .folio-entry[data-active="true"] {
+  background: hsl(var(--accent));
+  border-inline-start-color: hsl(var(--foreground));
+}
+
+html[data-lanqin-theme="folio"] .folio-letter {
+  border-top: 1px solid hsl(var(--border));
+  padding-block: clamp(0.75rem, 2vw, 1.75rem);
+}
+
+html[data-lanqin-theme="folio"] .folio-enclosures > * {
+  border-top: 3px double hsl(var(--folio-seal));
+  background: hsl(var(--background));
+}
+
+html[data-lanqin-theme="folio"] .folio-metrics > * {
+  border: none;
+  border-radius: 0;
+  background: hsl(var(--card));
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  html[data-lanqin-theme="folio"] .folio-masthead {
+    padding-block: 0.875rem;
+  }
+
+  html[data-lanqin-theme="folio"] .folio-entry {
+    border-inline-start-width: 2px;
+  }
+
+  html[data-lanqin-theme="folio"] .folio-enclosures > * {
+    padding: 0.75rem;
+  }
+}

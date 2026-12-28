@@ -2,6 +2,7 @@ import * as React from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { Archive, Github, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -12,6 +13,7 @@ import { ApiError } from "@/lib/ui-errors"
 import {
   bundleKey,
   isBundle,
+  marketKey,
   personalThemeKey,
   themePath,
   type InstalledThemes,
@@ -25,13 +27,25 @@ type Release = { tag: string; items: { id: number; name: string; size: number }[
 export function ThemeInstaller({
   data,
   active,
+  panel,
+  onToggle,
 }: {
   data: InstalledThemes
   active: UILayoutSettings
+  panel?: { id?: string }
+  onToggle: () => void
 }) {
   const [language] = useLanguage()
   const client = useQueryClient()
-  const [open, setOpen] = React.useState(false)
+  const open = !!panel
+  const target = React.useRef<HTMLDivElement>(null)
+  const hasTarget = data.items.some((item) => item.id === panel?.id)
+  React.useEffect(() => {
+    if (!hasTarget || !target.current) return
+    target.current.scrollIntoView({ block: "center" })
+    const control = target.current.querySelector<HTMLElement>('[role="switch"]') ?? target.current
+    control.focus({ preventScroll: true })
+  }, [panel, hasTarget])
   const [file, setFile] = React.useState<File>()
   const [repo, setRepo] = React.useState("")
   const [tag, setTag] = React.useState("")
@@ -57,7 +71,11 @@ export function ThemeInstaller({
             body: JSON.stringify(source),
             timeoutMs: 20000,
           }),
-    onSuccess: () => client.invalidateQueries({ queryKey: bundleKey }),
+    onSuccess: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: bundleKey }),
+        client.invalidateQueries({ queryKey: marketKey }),
+      ]),
   })
   const refreshAvailability = () =>
     Promise.all([
@@ -78,7 +96,7 @@ export function ThemeInstaller({
       setRemoving("")
       install.reset()
       availability.reset()
-      await refreshAvailability()
+      await Promise.all([refreshAvailability(), client.invalidateQueries({ queryKey: marketKey })])
     },
   })
   const busy = release.isPending || install.isPending || remove.isPending || availability.isPending
@@ -93,10 +111,16 @@ export function ThemeInstaller({
   const entries = [
     ...data.items.map((t) => ({
       id: t.id,
+      official: t.official,
       selectable: isBundle(t.id) && t.surfaces.includes("front"),
       title: themeName(t.name, language) + " · " + t.version,
     })),
-    ...data.disabled.map((id) => ({ id, title: uiText("签名不可用"), selectable: false })),
+    ...data.disabled.map((id) => ({
+      id,
+      title: uiText("签名不可用"),
+      selectable: false,
+      official: false,
+    })),
   ]
   return (
     <div className="space-y-3" data-lanqin-i18n-ignore>
@@ -106,7 +130,7 @@ export function ThemeInstaller({
         aria-expanded={open}
         onClick={() => {
           if (open) setFile(undefined)
-          setOpen(!open)
+          onToggle()
         }}
       >
         <Archive />
@@ -115,8 +139,9 @@ export function ThemeInstaller({
       {open && (
         <div className="space-y-4 rounded-md border p-4">
           {!data.configured ? (
-            <p role="status" className="break-words">
-              {uiText("请先配置受信任发布者公钥")} <code>{"LANQIN_THEME_PUBLIC_KEYS"}</code>
+            <p role="status" className="break-words text-sm">
+              {uiText("官方市场无需配置公钥。第三方 ZIP 和 GitHub 安装需配置受信任发布者公钥：")}
+              <code className="break-all">{"LANQIN_THEME_PUBLIC_KEYS"}</code>
             </p>
           ) : (
             <>
@@ -239,10 +264,16 @@ export function ThemeInstaller({
               )}
             </>
           )}
-          {entries.map(({ id, title, selectable }) => (
-            <div key={id} className="flex flex-wrap items-center justify-between gap-2">
+          {entries.map(({ id, title, selectable, official }) => (
+            <div
+              key={id}
+              ref={panel?.id === id ? target : undefined}
+              tabIndex={-1}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md focus-within:bg-muted/60 focus-within:ring-4 focus-within:ring-muted/60"
+            >
               <span id={`theme-name-${id}`} className="break-all">
-                {title} · {id.slice(4, 10)}
+                {official && <Badge variant="secondary">{uiText("官方")}</Badge>} {title} ·{" "}
+                {id.slice(4, 10)}
               </span>
               {selectable && (
                 <div className="flex items-center gap-2">
