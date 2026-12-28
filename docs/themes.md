@@ -8,6 +8,8 @@
 
 ## 1. 启动独立开发工程
 
+**社区投稿优先用 [GitHub 模板](https://github.com/LanQin996/LanQin-Email-Theme-Starter/generate)**。在自己的仓库编辑 `src/theme/` 和 `release.json`，按[模板中文说明](https://github.com/LanQin996/LanQin-Email-Theme-Starter/blob/main/README.zh-CN.md)运行预览，并配置发布者签名密钥。正式标签工作流上传 ZIP、公钥和 `manifest.json` 后，向[主题市场](https://github.com/LanQin996/LanQin-Email-Themes)提交 [Issue](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml) 或 PR。维护者按版本审核，合并不等于上架；新版需重新投稿。模拟发布的清单不能投稿。下面教程使用主仓脚手架的 `src/themes/ink/`，不要混用两个工程的路径和发布命令。
+
 准备 Node.js 24 LTS、pnpm 10.34.10。打包源码时需要系统命令 `tar`。无需启动 Go、数据库或邮件服务。请使用与目标站点匹配的版本。
 
 **从 Release 开始**：下载 `LanQin-React-Theme-Starter-<tag>.zip`（例如 `LanQin-React-Theme-Starter-v1.5.0.zip`），解压后进入含 `package.json` 和 `pnpm-lock.yaml` 的目录。保留随包提供的锁文件，只执行下面最后两条命令。开发包不能上传到主题中心。

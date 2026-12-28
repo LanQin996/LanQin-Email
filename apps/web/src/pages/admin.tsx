@@ -2631,9 +2631,14 @@ function SystemSettingsSection({
     return (
       <div className="space-y-6">
         {settingsNavigation}
-        {settingsTab === "appearance" && canSettingsView && (
+        {settingsTab === "appearance" && canSettingsView && user?.id && (
           <div className="space-y-4">
-            <LayoutSettingsCard canUpdate={canUpdateSettings} canInstall={isSuperAdmin} />
+            <LayoutSettingsCard
+              key={user.id}
+              userId={user.id}
+              canUpdate={canUpdateSettings}
+              canInstall={isSuperAdmin}
+            />
             <SiteBrandingCard title={settings?.siteTitle} canUpdate={canUpdateSettings} />
           </div>
         )}

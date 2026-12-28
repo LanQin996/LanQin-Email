@@ -42,8 +42,9 @@ type themeManifest struct {
 
 type themeInfo struct {
 	themeManifest
-	ID       string `json:"id"`
-	Official bool   `json:"official,omitempty"`
+	ID        string `json:"id"`
+	Official  bool   `json:"official,omitempty"`
+	Community bool   `json:"community,omitempty"`
 }
 
 func (a *App) themeKeys() []ed25519.PublicKey {
@@ -141,7 +142,7 @@ func (a *App) readReactTheme(ctx context.Context, db themeReader, id string) (th
 	if err != nil {
 		return themeInfo{}, nil, err
 	}
-	return decodeStoredTheme(encoded, id, a.themeKeys())
+	return a.decodeInstalledTheme(ctx, db, encoded, id)
 }
 
 func decodeStoredTheme(encoded, id string, keys []ed25519.PublicKey) (themeInfo, []byte, error) {
@@ -173,6 +174,7 @@ func (a *App) handleListPersonalThemes(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) listReactThemes(w http.ResponseWriter, r *http.Request, personal bool) {
+	catalog, _ := a.loadThemeCatalog(r.Context(), a.db)
 	key := keyColumnSQL(a.cfg.DBDriver)
 	// Read the bundle and its opt-in in one snapshot. The personal catalog
 	// never needs to load or decompress bundles that haven't been allowed.
@@ -202,7 +204,7 @@ func (a *App) listReactThemes(w http.ResponseWriter, r *http.Request, personal b
 		if !installedThemeID.MatchString(id) {
 			continue
 		}
-		info, _, err := decodeStoredTheme(encoded, id, keys)
+		info, _, err := catalog.decode(encoded, id, keys)
 		if err != nil {
 			disabled = append(disabled, id)
 			continue

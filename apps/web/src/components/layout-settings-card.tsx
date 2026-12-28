@@ -4,7 +4,6 @@ import { Columns2, LayoutPanelTop, PanelLeft, Palette } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { useMe } from "@/hooks/use-me"
 import { api, type PublicSettings, type UILayoutSettings } from "@/lib/api"
 import { uiText, useLanguage } from "@/lib/language"
 import {
@@ -20,7 +19,7 @@ import {
   type LayoutSurface,
 } from "@/themes/layouts/catalog"
 import { LayoutPreviewDialog } from "./layout-preview-dialog"
-import { bundleKey, isBundle, listThemes, loadTheme } from "@/lib/react-themes"
+import { bundleKey, isBundle, listThemes, loadInstalledPreview } from "@/lib/react-themes"
 import { ThemeInstaller } from "./theme-installer"
 import { ThemeMarket } from "./theme-market"
 
@@ -30,54 +29,52 @@ const labels = {
 } as const
 
 export function LayoutSettingsCard({
+  userId,
   canUpdate,
   canInstall,
 }: {
+  userId: string
   canUpdate: boolean
   canInstall: boolean
 }) {
   const [language] = useLanguage()
-  const { data: me } = useMe()
+  const layoutsKey = [...managedLayoutsKey, userId]
   const displayedAdminLayout = useTemplateLayout("admin")
   const client = useQueryClient()
   const bundles = useQuery({
-    queryKey: [...bundleKey, me?.user.id],
+    queryKey: [...bundleKey, userId],
     queryFn: listThemes,
-    enabled: !!me?.user.id,
+    gcTime: 0,
     retry: false,
     refetchOnWindowFocus: true,
     refetchInterval: 60_000,
   })
   const catalog = [
     ...layoutCatalog.filter((item) => !isBundle(item.id)),
-    ...(bundles.data?.items ?? []),
+    ...(bundles.isSuccess ? bundles.data.items : []),
   ]
   const supportsLayout = (id: string | undefined, surface: LayoutSurface) =>
     catalog.some((item) => item.id === id && item.surfaces.includes(surface))
   const resolveLayout = (id: string | undefined, surface: LayoutSurface) =>
     id && supportsLayout(id, surface) ? id : CLASSIC_LAYOUT
   const current = useQuery({
-    queryKey: managedLayoutsKey,
+    queryKey: layoutsKey,
     queryFn: api.uiLayouts,
+    gcTime: 0,
     refetchOnWindowFocus: true,
     refetchInterval: 60_000,
   })
   const [selection, setSelection] = React.useState<Partial<UILayoutSettings>>({})
   const [installer, setInstaller] = React.useState<{ id?: string }>()
-  const [preview, setPreview] = React.useState<{
-    surface: LayoutSurface
-    id: string
-    focusReturn: HTMLElement
-  }>()
   const update = useMutation({
     mutationFn: api.setUILayouts,
     onSuccess: async (saved, submitted) => {
       await Promise.all([
-        client.cancelQueries({ queryKey: managedLayoutsKey }),
+        client.cancelQueries({ queryKey: layoutsKey }),
         client.cancelQueries({ queryKey: publicLayoutKey }),
         client.cancelQueries({ queryKey: activeAdminLayoutKey }),
       ])
-      client.setQueryData(managedLayoutsKey, saved)
+      client.setQueryData(layoutsKey, saved)
       client.setQueryData<PublicSettings>(publicLayoutKey, (settings) =>
         settings ? { ...settings, frontLayoutId: saved.frontLayoutId } : undefined
       )
@@ -95,11 +92,17 @@ export function LayoutSettingsCard({
   })
 
   const openPreview = useMutation({
-    mutationFn: async (target: NonNullable<typeof preview>) => {
-      await loadTheme(target.id, "preview")
-      return target
+    gcTime: 0,
+    mutationFn: async (target: {
+      surface: LayoutSurface
+      id: string
+      focusReturn: HTMLElement
+    }) => {
+      if (!isBundle(target.id)) return { ...target, bundle: undefined }
+      const item = bundles.data?.items.find((item) => item.id === target.id)
+      if (!item) throw new Error("Theme not installed")
+      return { ...target, bundle: await loadInstalledPreview(item, target.surface) }
     },
-    onSuccess: (target) => setPreview(target),
   })
   const chosen = (surface: LayoutSurface) => {
     const key = labels[surface].key
@@ -118,14 +121,11 @@ export function LayoutSettingsCard({
         <CardTitle>{uiText("主题中心")}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        {me?.user.id && (
-          <ThemeMarket
-            key={me.user.id}
-            userId={me.user.id}
-            canInstall={canInstall}
-            onManage={(id) => setInstaller({ id })}
-          />
-        )}
+        <ThemeMarket
+          userId={userId}
+          canInstall={canInstall}
+          onManage={(id) => setInstaller({ id })}
+        />
         {bundles.isError && (
           <div className="flex flex-wrap items-center gap-2">
             <p role="alert">{uiText("无法加载已安装主题")}</p>
@@ -134,7 +134,7 @@ export function LayoutSettingsCard({
             </Button>
           </div>
         )}
-        {canInstall && bundles.data && current.data && (
+        {canInstall && bundles.isSuccess && current.isSuccess && (
           <ThemeInstaller
             data={bundles.data}
             active={current.data}
@@ -153,7 +153,7 @@ export function LayoutSettingsCard({
             </Button>
           </div>
         )}
-        {current.data && !bundles.isPending && (
+        {current.isSuccess && bundles.isSuccess && (
           <>
             <div className="grid gap-4 xl:grid-cols-2">
               {(["front", "admin"] as const).map((surface) => {
@@ -210,7 +210,12 @@ export function LayoutSettingsCard({
                           <span data-lanqin-i18n-ignore>{themeName(item.name, language)}</span>
                           {isBundle(item.id) && (
                             <span data-lanqin-i18n-ignore>
-                              {"ZIP"} · {item.version} · {item.id.slice(4, 10)}
+                              {"community" in item && item.community
+                                ? uiText("社区")
+                                : "official" in item && item.official
+                                  ? uiText("官方")
+                                  : "ZIP"}{" "}
+                              · {item.version} · {item.id.slice(4, 10)}
                             </span>
                           )}
                         </Button>
@@ -285,7 +290,9 @@ export function LayoutSettingsCard({
             {uiText("以经典主题打开设置")}
           </a>
         </Button>
-        {preview && <LayoutPreviewDialog {...preview} onClose={() => setPreview(undefined)} />}
+        {openPreview.data && supportsLayout(openPreview.data.id, openPreview.data.surface) && (
+          <LayoutPreviewDialog {...openPreview.data} onClose={openPreview.reset} />
+        )}
       </CardContent>
     </Card>
   )

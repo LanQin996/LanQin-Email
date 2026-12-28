@@ -16,6 +16,7 @@ export const isPersonalBuiltIn = (id: string) =>
 export type InstalledTheme = {
   id: string
   official?: boolean
+  community?: boolean
   themeId: string
   version: string
   name: string | sdk.ThemeText
@@ -27,7 +28,8 @@ export type InstalledThemes = {
   configured: boolean
   allowedIds: string[]
 }
-export const listThemes = () => request<InstalledThemes>(themePath)
+export const listThemes = ({ signal }: { signal: AbortSignal }) =>
+  request<InstalledThemes>(themePath, { signal, cache: "no-store" })
 
 export type MarketTheme = {
   id: string
@@ -37,6 +39,32 @@ export type MarketTheme = {
   surfaces: sdk.Surface[]
   installed: boolean
   updateAvailable: boolean
+  source?: "community" | "official"
+  author?: string
+  repo?: string
+  tag?: string
+  sourceCommit?: string
+  changelog?: string
+  license?: string
+  minSdk?: string
+}
+
+type MarketCatalog = {
+  items: MarketTheme[]
+  catalogConfigured: boolean
+  catalogSequence: number
+}
+
+export function reviewedSource({ repo, sourceCommit }: MarketTheme) {
+  if (
+    !repo ||
+    !/^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?\/[a-zA-Z0-9_.-]{1,100}$/.test(repo) ||
+    /\/\.{1,2}$/.test(repo) ||
+    !sourceCommit ||
+    !/^[a-f0-9]{40}$/.test(sourceCommit)
+  )
+    return
+  return "https://github.com/" + repo + "/tree/" + sourceCommit
 }
 
 function marketItemPath(id: string) {
@@ -45,18 +73,32 @@ function marketItemPath(id: string) {
 }
 
 export async function listMarketThemes({ signal }: { signal: AbortSignal }) {
-  const { items } = await request<{ items: MarketTheme[] }>(marketPath, {
+  const catalog = await request<MarketCatalog>(marketPath, {
     signal,
     cache: "no-store",
   })
-  if (items.some((item) => !isBundle(item.id))) throw new Error("Invalid market catalog")
-  return items
+  if (
+    catalog.items.some(
+      ({ id, source }) =>
+        !isBundle(id) || (source !== undefined && source !== "official" && source !== "community")
+    )
+  )
+    throw new Error("Invalid market catalog")
+  return catalog
 }
+
+export const syncMarketCatalog = () =>
+  request<{ sequence: number }>(marketPath + "/sync", {
+    method: "POST",
+    body: JSON.stringify({}),
+    timeoutMs: 30000,
+  })
 
 export const installMarketTheme = (id: string) =>
   request<InstalledTheme>(marketItemPath(id) + "/install", {
     method: "POST",
     body: JSON.stringify({}),
+    timeoutMs: 30000,
   })
 
 export const checkMarketUpdates = () =>
@@ -96,9 +138,26 @@ export const savePersonalTheme = (themeId: string) =>
 // The API serves only signature-verified, content-addressed native modules.
 // Never pass a filename, repository, manifest URL or user-supplied path to import().
 let previewImport = 0
-export async function loadMarketPreview(item: MarketTheme, surface: sdk.Surface) {
-  // Never register a preview as installed or use a URL from a release response.
-  const url = marketItemPath(item.id) + "/module#preview-" + ++previewImport
+export function loadMarketPreview(item: MarketTheme, surface: sdk.Surface) {
+  const path = marketItemPath(item.id)
+  if (item.source === "community") {
+    if (item.installed !== true) throw new Error("Theme not installed")
+    return loadInstalledPreview(item, surface)
+  }
+  return previewBundle(item, surface, path + "/module")
+}
+
+type PreviewItem = Pick<InstalledTheme, "id" | "themeId" | "version">
+
+export function loadInstalledPreview(item: PreviewItem, surface: sdk.Surface) {
+  if (!isBundle(item.id)) throw new Error("Invalid theme id")
+  return previewBundle(item, surface, themePath + "/" + item.id)
+}
+
+// Recheck access on every preview, without populating the global site registry
+// or reusing another session's import from the browser's ES module map.
+async function previewBundle(item: PreviewItem, surface: sdk.Surface, path: string) {
+  const url = path + "#preview-" + ++previewImport
   const module = await import(/* @vite-ignore */ url)
   if (typeof module.default !== "function" || typeof module.css !== "string")
     throw new Error("Invalid React theme")
@@ -127,9 +186,9 @@ export async function loadPersonalTheme(id: string) {
   return bundle
 }
 
-export async function loadTheme(id: string, surface: sdk.Surface | "preview") {
+export async function loadTheme(id: string, surface: sdk.Surface) {
   if (!isBundle(id) || themeAssets(id)) return
-  const scope = surface === "front" ? "public" : surface === "admin" ? "me" : "admin"
+  const scope = surface === "front" ? "public" : "me"
   const url = "/api/" + scope + "/react-themes/" + id
   const module = await import(/* @vite-ignore */ url)
   if (typeof module.default !== "function" || typeof module.css !== "string")

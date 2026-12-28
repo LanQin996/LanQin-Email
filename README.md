@@ -41,6 +41,10 @@ Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 
 ## React themes
 
+[Use the GitHub template](https://github.com/LanQin996/LanQin-Email-Theme-Starter/generate) · [Theme submission](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml) · [Review policy](https://github.com/LanQin996/LanQin-Email-Themes/blob/main/REVIEW_POLICY.md)
+
+The template includes the React studio and a signed release workflow. Submissions are reviewed per version. In the development build, a super admin can sync the community catalog after configuring an independently verified `LANQIN_THEME_CATALOG_PUBLIC_KEY`. This key does not authorize arbitrary uploads. [Catalog setup](docs/layouts.md#community-catalog).
+
 **For your account:** In **Personal settings → Account profile → Appearance → Mailbox theme**, follow the site default or choose Classic, Workbench, Minimal inbox, Ink or a signed theme made available by a super admin. Click **Save theme**. Save any drafts, then reload. It affects only your signed-in mailbox and profile, not sign-in, registration, administration or other accounts. If your choice becomes unavailable, you follow the site default. Open `/profile?layout=classic` for temporary recovery.
 
 **For the site:** In **System settings → Appearance → Theme center**, preview and apply defaults separately for webmail and administration. Minimal inbox is front-only. After verifying a publisher’s key and configuring `LANQIN_THEME_PUBLIC_KEYS` on the API, a super admin can upload a signed ZIP or install it from a public GitHub Release. Installation neither applies the theme nor makes it selectable. Enable **Allow users to select** for each reviewed front-end package separately. [Administration and recovery (中文)](./docs/layouts.md)

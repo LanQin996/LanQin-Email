@@ -41,6 +41,10 @@ LanQin Email 是一套可自托管的邮箱系统。前端使用 React 和 TypeS
 
 ## React 主题
 
+[使用 GitHub 开发模板](https://github.com/LanQin996/LanQin-Email-Theme-Starter/generate) · [提交社区主题](https://github.com/LanQin996/LanQin-Email-Themes/issues/new?template=submit-theme.yml) · [审核规范](https://github.com/LanQin996/LanQin-Email-Themes/blob/main/REVIEW_POLICY.md)
+
+模板提供独立预览、打包和签名发布工作流。每个版本单独审核。开发版支持[同步社区目录](docs/layouts.md#community-catalog)，需先独立核验并配置市场公钥 `LANQIN_THEME_CATALOG_PUBLIC_KEY`。该密钥不用于信任任意上传的 ZIP。
+
 **只想换自己的主题？** 在「个人中心 → 账户资料 → 界面设置 → 邮箱主题」中选择跟随站点默认、经典、工作台、极简收件箱、墨笺，或超级管理员已开放的签名主题。点击「保存主题」后，下次重载生效，请先保存草稿。仅影响自己登录后的邮箱和个人中心，不改变登录页、注册页、管理后台或其他账号。所选主题不可用时跟随站点默认。可用 `/profile?layout=classic` 临时恢复经典。
 
 **管理站点主题？** 在「系统设置 → 外观 → 主题中心」分别预览和应用前后台默认主题。极简收件箱仅限前台。独立核验发布者公钥并在 API 配置 `LANQIN_THEME_PUBLIC_KEYS` 后，超级管理员可上传签名 ZIP 或从公开 GitHub Release 安装。安装不会自动应用，也不会自动开放给用户；请审查后按前台安装包逐个开启「允许用户选择」。详见[管理与恢复指南](./docs/layouts.md)。
