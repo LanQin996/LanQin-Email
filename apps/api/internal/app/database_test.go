@@ -268,3 +268,26 @@ type recordingTx struct{}
 
 func (recordingTx) Commit() error   { return nil }
 func (recordingTx) Rollback() error { return nil }
+
+func TestConvertBoolArgsForPostgres(t *testing.T) {
+	args := []driver.NamedValue{
+		{Ordinal: 1, Value: true},
+		{Ordinal: 2, Value: false},
+		{Ordinal: 3, Value: "text"},
+	}
+	got := convertBoolArgs(args)
+	want := []driver.Value{int64(1), int64(0), "text"}
+	for i := range want {
+		if got[i].Value != want[i] {
+			t.Fatalf("arg %d = %#v, want %#v", i, got[i].Value, want[i])
+		}
+	}
+	if args[0].Value != true {
+		t.Fatal("convertBoolArgs mutated its input")
+	}
+
+	values := convertBoolValues([]driver.Value{false, int64(7)})
+	if values[0] != int64(0) || values[1] != int64(7) {
+		t.Fatalf("convertBoolValues = %#v", values)
+	}
+}
