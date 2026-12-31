@@ -47,7 +47,10 @@ write_pgsql_map() {
 	{
 		printf 'user = %s\n' "$LANQIN_DB_USER"
 		printf 'password = %s\n' "$LANQIN_DB_PASSWORD"
-		printf 'hosts = %s:%s\n' "$LANQIN_DB_HOST" "$LANQIN_DB_PORT"
+		# Postfix pgsql maps take bare hostnames in "hosts"; a host:port
+		# value is handed to libpq as a connection string and fails to
+		# parse. The port is passed via PGPORT below instead.
+		printf 'hosts = %s\n' "$LANQIN_DB_HOST"
 		printf 'dbname = %s\n' "$LANQIN_DB_NAME"
 		printf 'query = %s\n' "$query"
 	} >"$file"
@@ -83,6 +86,13 @@ pg | pgsql | postgres | postgresql)
 	postconf -e 'virtual_mailbox_maps = pgsql:/etc/postfix/pgsql-mailboxes.cf'
 	postconf -e 'virtual_alias_maps = pgsql:/etc/postfix/pgsql-aliases.cf'
 	postconf -e 'recipient_bcc_maps = pgsql:/etc/postfix/pgsql-collection-bcc.cf'
+	# libpq reads the port from PGPORT; postfix daemons only inherit
+	# variables listed in import_environment.
+	current_import_env="$(postconf -h import_environment)"
+	case " $current_import_env " in
+	*" PGPORT="*) ;;
+	*) postconf -e "import_environment = $current_import_env PGPORT=$LANQIN_DB_PORT" ;;
+	esac
 	;;
 *)
 	echo "error: unsupported LANQIN_DB_DRIVER=$LANQIN_DB_DRIVER" >&2
