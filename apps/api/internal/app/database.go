@@ -163,12 +163,20 @@ type rebindingConn struct {
 }
 
 func (c *rebindingConn) Prepare(query string) (driver.Stmt, error) {
-	return c.inner.Prepare(rebindPostgres(query))
+	stmt, err := c.inner.Prepare(rebindPostgres(query))
+	if err != nil {
+		return nil, err
+	}
+	return &rebindingStmt{inner: stmt}, nil
 }
 
 func (c *rebindingConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
 	if conn, ok := c.inner.(driver.ConnPrepareContext); ok {
-		return conn.PrepareContext(ctx, rebindPostgres(query))
+		stmt, err := conn.PrepareContext(ctx, rebindPostgres(query))
+		if err != nil {
+			return nil, err
+		}
+		return &rebindingStmt{inner: stmt}, nil
 	}
 	select {
 	case <-ctx.Done():
@@ -195,14 +203,14 @@ func (c *rebindingConn) BeginTx(ctx context.Context, opts driver.TxOptions) (dri
 
 func (c *rebindingConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
 	if conn, ok := c.inner.(driver.ExecerContext); ok {
-		return conn.ExecContext(ctx, rebindPostgres(query), args)
+		return conn.ExecContext(ctx, rebindPostgres(query), convertBoolArgs(args))
 	}
 	return nil, driver.ErrSkip
 }
 
 func (c *rebindingConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	if conn, ok := c.inner.(driver.QueryerContext); ok {
-		return conn.QueryContext(ctx, rebindPostgres(query), args)
+		return conn.QueryContext(ctx, rebindPostgres(query), convertBoolArgs(args))
 	}
 	return nil, driver.ErrSkip
 }
@@ -365,4 +373,90 @@ func postgresDollarDelimiter(query string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// convertBoolArgs rewrites bool arguments as int64 0/1. The schema stores
+// flags as INTEGER on every backend, and application queries compare them
+// against 0/1 literals (e.g. "(?=0 AND ...)"). SQLite and MySQL accept a
+// bool there, but PostgreSQL rejects boolean = integer, so normalize here
+// instead of at every call site.
+func convertBoolArgs(args []driver.NamedValue) []driver.NamedValue {
+	converted := false
+	for _, arg := range args {
+		if _, ok := arg.Value.(bool); ok {
+			converted = true
+			break
+		}
+	}
+	if !converted {
+		return args
+	}
+	out := make([]driver.NamedValue, len(args))
+	copy(out, args)
+	for i, arg := range out {
+		if value, ok := arg.Value.(bool); ok {
+			if value {
+				out[i].Value = int64(1)
+			} else {
+				out[i].Value = int64(0)
+			}
+		}
+	}
+	return out
+}
+
+func convertBoolValues(values []driver.Value) []driver.Value {
+	converted := false
+	for _, value := range values {
+		if _, ok := value.(bool); ok {
+			converted = true
+			break
+		}
+	}
+	if !converted {
+		return values
+	}
+	out := make([]driver.Value, len(values))
+	copy(out, values)
+	for i, value := range out {
+		if flag, ok := value.(bool); ok {
+			if flag {
+				out[i] = int64(1)
+			} else {
+				out[i] = int64(0)
+			}
+		}
+	}
+	return out
+}
+
+// rebindingStmt applies the same bool normalization to prepared statements.
+type rebindingStmt struct {
+	inner driver.Stmt
+}
+
+func (s *rebindingStmt) Close() error { return s.inner.Close() }
+
+func (s *rebindingStmt) NumInput() int { return s.inner.NumInput() }
+
+func (s *rebindingStmt) Exec(values []driver.Value) (driver.Result, error) {
+	return s.inner.Exec(convertBoolValues(values))
+}
+
+func (s *rebindingStmt) Query(values []driver.Value) (driver.Rows, error) {
+	return s.inner.Query(convertBoolValues(values))
+}
+
+func (s *rebindingStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
+	if stmt, ok := s.inner.(driver.StmtExecContext); ok {
+		return stmt.ExecContext(ctx, convertBoolArgs(args))
+	}
+	return nil, driver.ErrSkip
+}
+
+func (s *rebindingStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
+	if stmt, ok := s.inner.(driver.StmtQueryContext); ok {
+		return stmt.QueryContext(ctx, convertBoolArgs(args))
+	}
+	return nil, driver.ErrSkip
 }
