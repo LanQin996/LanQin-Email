@@ -41,6 +41,35 @@ write_mysql_map() {
 	chmod 0640 "$file"
 }
 
+configure_pgport() {
+	# import_environment allows comma/space separators and { name=value }
+	# entries whose values can themselves contain spaces and commas.
+	remaining="$(postconf -h import_environment)"
+	kept=""
+	while [ -n "$remaining" ]; do
+		case "$remaining" in
+		[[:space:],]*)
+			remaining=${remaining#?}
+			continue
+			;;
+		"{"*"}"*)
+			entry="${remaining%%\}*}}"
+			key=${entry#\{}
+			key=${key#"${key%%[![:space:]]*}"}
+			;;
+		*)
+			entry=${remaining%%[[:space:],]*}
+			key=$entry
+			;;
+		esac
+		remaining=${remaining#"$entry"}
+		if [ "${key%%[[:space:]=\}]*}" != PGPORT ]; then
+			kept="${kept:+$kept }$entry"
+		fi
+	done
+	postconf -e "import_environment = ${kept:+$kept }PGPORT=$LANQIN_DB_PORT"
+}
+
 write_pgsql_map() {
 	file="$1"
 	query="$2"
@@ -78,6 +107,16 @@ mysql)
 	;;
 pg | pgsql | postgres | postgresql)
 	require_external_config
+	case "$LANQIN_DB_PORT" in
+	*[!0-9]* | ??????*)
+		echo "error: invalid PostgreSQL port" >&2
+		exit 1
+		;;
+	esac
+	if [ "$LANQIN_DB_PORT" -lt 1 ] || [ "$LANQIN_DB_PORT" -gt 65535 ]; then
+		echo "error: invalid PostgreSQL port" >&2
+		exit 1
+	fi
 	write_pgsql_map /etc/postfix/pgsql-domains.cf "SELECT 1 FROM domains WHERE lower(name)=lower('%s') AND status='active'"
 	write_pgsql_map /etc/postfix/pgsql-aliases.cf "SELECT destination FROM aliases WHERE enabled=1 AND (lower(source)=lower('%s') OR (lower(source)=(lower(split_part(split_part('%s','@',1),'+',1)) || '@' || lower(split_part('%s','@',2))) AND NOT EXISTS (SELECT 1 FROM aliases exact_alias WHERE lower(exact_alias.source)=lower('%s') AND exact_alias.enabled=1))) UNION SELECT address FROM mailboxes WHERE lower(address)=(lower(split_part(split_part('%s','@',1),'+',1)) || '@' || lower(split_part('%s','@',2))) AND status='active' UNION SELECT m.address FROM domain_collections c JOIN domains s ON s.id=c.domain_id JOIN mailboxes m ON m.id=c.target_mailbox_id JOIN domains d ON d.id=m.domain_id JOIN users u ON u.id=m.user_id WHERE strpos('%s','@') > 1 AND s.name=lower(split_part('%s','@',2)) AND s.status='active' AND m.status='active' AND d.status='active' AND u.disabled=0 AND NOT EXISTS (SELECT 1 FROM mailboxes known WHERE lower(known.address)=(lower(split_part(split_part('%s','@',1),'+',1)) || '@' || lower(split_part('%s','@',2))) AND known.status='active') AND NOT EXISTS (SELECT 1 FROM aliases al WHERE (lower(al.source)=lower('%s') OR lower(al.source)=(lower(split_part(split_part('%s','@',1),'+',1)) || '@' || lower(split_part('%s','@',2)))) AND al.enabled=1)"
 	write_pgsql_map /etc/postfix/pgsql-collection-bcc.cf "SELECT m.address FROM domain_collections c JOIN domains s ON s.id=c.domain_id JOIN mailboxes m ON m.id=c.target_mailbox_id JOIN domains d ON d.id=m.domain_id JOIN users u ON u.id=m.user_id WHERE strpos('%s','@') > 1 AND s.name=lower(split_part('%s','@',2)) AND s.status='active' AND m.status='active' AND d.status='active' AND u.disabled=0 AND lower(m.address)<>(lower(split_part(split_part('%s','@',1),'+',1)) || '@' || lower(split_part('%s','@',2)))"
@@ -88,11 +127,7 @@ pg | pgsql | postgres | postgresql)
 	postconf -e 'recipient_bcc_maps = pgsql:/etc/postfix/pgsql-collection-bcc.cf'
 	# libpq reads the port from PGPORT; postfix daemons only inherit
 	# variables listed in import_environment.
-	current_import_env="$(postconf -h import_environment)"
-	case " $current_import_env " in
-	*" PGPORT="*) ;;
-	*) postconf -e "import_environment = $current_import_env PGPORT=$LANQIN_DB_PORT" ;;
-	esac
+	configure_pgport
 	;;
 *)
 	echo "error: unsupported LANQIN_DB_DRIVER=$LANQIN_DB_DRIVER" >&2

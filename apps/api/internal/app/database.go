@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -381,51 +382,33 @@ func postgresDollarDelimiter(query string) (string, bool) {
 // bool there, but PostgreSQL rejects boolean = integer, so normalize here
 // instead of at every call site.
 func convertBoolArgs(args []driver.NamedValue) []driver.NamedValue {
-	converted := false
-	for _, arg := range args {
-		if _, ok := arg.Value.(bool); ok {
-			converted = true
-			break
-		}
-	}
-	if !converted {
-		return args
-	}
-	out := make([]driver.NamedValue, len(args))
-	copy(out, args)
-	for i, arg := range out {
+	var out []driver.NamedValue
+	for i, arg := range args {
 		if value, ok := arg.Value.(bool); ok {
-			if value {
-				out[i].Value = int64(1)
-			} else {
-				out[i].Value = int64(0)
+			if out == nil {
+				out = slices.Clone(args)
 			}
+			out[i].Value = int64(boolInt(value))
 		}
+	}
+	if out == nil {
+		return args
 	}
 	return out
 }
 
 func convertBoolValues(values []driver.Value) []driver.Value {
-	converted := false
-	for _, value := range values {
-		if _, ok := value.(bool); ok {
-			converted = true
-			break
-		}
-	}
-	if !converted {
-		return values
-	}
-	out := make([]driver.Value, len(values))
-	copy(out, values)
-	for i, value := range out {
+	var out []driver.Value
+	for i, value := range values {
 		if flag, ok := value.(bool); ok {
-			if flag {
-				out[i] = int64(1)
-			} else {
-				out[i] = int64(0)
+			if out == nil {
+				out = slices.Clone(values)
 			}
+			out[i] = int64(boolInt(flag))
 		}
+	}
+	if out == nil {
+		return values
 	}
 	return out
 }
@@ -447,16 +430,37 @@ func (s *rebindingStmt) Query(values []driver.Value) (driver.Rows, error) {
 	return s.inner.Query(convertBoolValues(values))
 }
 
+// database/sql doesn't retry a statement that returns driver.ErrSkip.
+// Mirror its legacy fallback without silently discarding named parameters.
+func legacyStmtValues(ctx context.Context, args []driver.NamedValue) ([]driver.Value, error) {
+	values := make([]driver.Value, len(args))
+	for i, arg := range args {
+		if arg.Name != "" {
+			return nil, errors.New("sql: driver does not support the use of Named Parameters")
+		}
+		values[i] = arg.Value
+	}
+	return values, ctx.Err()
+}
+
 func (s *rebindingStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
 	if stmt, ok := s.inner.(driver.StmtExecContext); ok {
 		return stmt.ExecContext(ctx, convertBoolArgs(args))
 	}
-	return nil, driver.ErrSkip
+	values, err := legacyStmtValues(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	return s.Exec(values)
 }
 
 func (s *rebindingStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
 	if stmt, ok := s.inner.(driver.StmtQueryContext); ok {
 		return stmt.QueryContext(ctx, convertBoolArgs(args))
 	}
-	return nil, driver.ErrSkip
+	values, err := legacyStmtValues(ctx, args)
+	if err != nil {
+		return nil, err
+	}
+	return s.Query(values)
 }

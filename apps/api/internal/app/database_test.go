@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/go-sql-driver/mysql"
@@ -268,6 +269,59 @@ type recordingTx struct{}
 
 func (recordingTx) Commit() error   { return nil }
 func (recordingTx) Rollback() error { return nil }
+
+type legacyStmtRecorder struct {
+	recordingStmt
+	execArgs  []driver.Value
+	queryArgs []driver.Value
+}
+
+func (s *legacyStmtRecorder) Exec(args []driver.Value) (driver.Result, error) {
+	s.execArgs = args
+	return driver.RowsAffected(1), nil
+}
+
+func (s *legacyStmtRecorder) Query(args []driver.Value) (driver.Rows, error) {
+	s.queryArgs = args
+	return nil, nil
+}
+
+func TestRebindingStmtLegacyFallback(t *testing.T) {
+	inner := &legacyStmtRecorder{}
+	stmt := &rebindingStmt{inner: inner}
+	ctx := context.Background()
+	args := []driver.NamedValue{{Ordinal: 1, Value: false}, {Ordinal: 2, Value: true}, {Ordinal: 3, Value: "text"}}
+	if _, err := stmt.ExecContext(ctx, args); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := stmt.QueryContext(ctx, args); err != nil {
+		t.Fatal(err)
+	}
+	want := []driver.Value{int64(0), int64(1), "text"}
+	if !slices.Equal(inner.execArgs, want) || !slices.Equal(inner.queryArgs, want) {
+		t.Fatalf("exec = %#v, query = %#v, want %#v", inner.execArgs, inner.queryArgs, want)
+	}
+
+	inner.execArgs, inner.queryArgs = nil, nil
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := stmt.ExecContext(canceled, args); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled exec: %v", err)
+	}
+	if _, err := stmt.QueryContext(canceled, args); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled query: %v", err)
+	}
+	args[0].Name = "flag"
+	if _, err := stmt.ExecContext(ctx, args); err == nil {
+		t.Fatal("legacy exec accepted a named argument")
+	}
+	if _, err := stmt.QueryContext(ctx, args); err == nil {
+		t.Fatal("legacy query accepted a named argument")
+	}
+	if inner.execArgs != nil || inner.queryArgs != nil {
+		t.Fatal("invalid calls reached the legacy statement")
+	}
+}
 
 func TestConvertBoolArgsForPostgres(t *testing.T) {
 	args := []driver.NamedValue{
