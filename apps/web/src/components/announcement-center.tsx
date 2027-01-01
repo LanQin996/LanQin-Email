@@ -13,10 +13,12 @@ import {
 } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog"
+import { BrandMark } from "@/components/site-brand"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet"
 import { api, type Announcement } from "@/lib/api"
 import { uiText, useLanguage, type Language } from "@/lib/language"
-import { cn, formatDateTime } from "@/lib/utils"
+import { cn, formatDate, formatDateTime } from "@/lib/utils"
 
 type ReadVersions = Record<string, string>
 
@@ -67,11 +69,13 @@ function useReadVersions(userId: string | undefined, items: Announcement[]) {
   return { read, markRead }
 }
 
-export function AnnouncementCenter({ userId }: { userId?: string }) {
-  return <AnnouncementSheet key={userId ?? ""} userId={userId} />
+type AnnouncementCenterProps = { userId?: string; loginPopup?: boolean }
+
+export function AnnouncementCenter(props: AnnouncementCenterProps) {
+  return <AnnouncementSheet key={props.userId ?? ""} {...props} />
 }
 
-function AnnouncementSheet({ userId }: { userId?: string }) {
+function AnnouncementSheet({ userId, loginPopup }: AnnouncementCenterProps) {
   const scope = userId ? "me" : "public"
   const query = useQuery({
     queryKey: ["announcements", scope, userId ?? ""],
@@ -84,6 +88,7 @@ function AnnouncementSheet({ userId }: { userId?: string }) {
             Number(b.pinned) - Number(a.pinned) || Date.parse(b.updatedAt) - Date.parse(a.updatedAt)
         ),
     staleTime: 30_000,
+    refetchOnMount: loginPopup ? "always" : true,
     refetchInterval: 60_000,
     retry: 1,
   })
@@ -96,6 +101,7 @@ function AnnouncementSheet({ userId }: { userId?: string }) {
   const first = items[0]
   const unread = userId ? items.filter((item) => read[item.id] !== item.version).length : 0
   const title = uiText("公告中心")
+  const publicTrigger = React.useRef<HTMLButtonElement>(null)
 
   React.useEffect(() => {
     // Freeze the initial selection: a background refresh must not read a new version for the user.
@@ -103,8 +109,6 @@ function AnnouncementSheet({ userId }: { userId?: string }) {
     setExpanded({ id: first.id, version: first.version })
     if (userId && read[first.id] !== first.version) markRead(first)
   }, [expanded, first, markRead, open, read, userId])
-
-  if (!userId && !first && !open) return null
 
   return (
     <Sheet
@@ -117,6 +121,13 @@ function AnnouncementSheet({ userId }: { userId?: string }) {
         }
       }}
     >
+      {loginPopup && !userId && query.isFetchedAfterMount && (
+        <LoginAnnouncement
+          items={query.isSuccess ? items : []}
+          sheetOpen={open}
+          trigger={publicTrigger}
+        />
+      )}
       {userId ? (
         <SheetTrigger asChild>
           <Button
@@ -145,6 +156,7 @@ function AnnouncementSheet({ userId }: { userId?: string }) {
       ) : first ? (
         <SheetTrigger asChild>
           <Button
+            ref={publicTrigger}
             type="button"
             variant="ghost"
             title={title}
@@ -286,7 +298,123 @@ function AnnouncementSheet({ userId }: { userId?: string }) {
   )
 }
 
-function AnnouncementBody({ body, language }: { body: string; language: Language }) {
+const popupKey = "lanqin:announcements:login"
+
+function LoginAnnouncement({
+  items,
+  sheetOpen,
+  trigger,
+}: {
+  items: Announcement[]
+  sheetOpen: boolean
+  trigger: React.RefObject<HTMLButtonElement>
+}) {
+  const [language] = useLanguage()
+  const heading = React.useRef<HTMLHeadingElement>(null)
+  // Only choose once on entry. A poll must not interrupt sign-in or chain dialogs.
+  const [version, setVersion] = React.useState(() => {
+    if (sheetOpen || (document.activeElement && document.activeElement !== document.body)) return
+    const seen = loadReadVersions(popupKey)
+    return items.find((item) => item.loginPopup && seen[item.id] !== item.version)?.version
+  })
+  const item = version && items.find((entry) => entry.version === version && entry.loginPopup)
+  if (!item || sheetOpen) return null
+
+  function dismiss() {
+    const seen = loadReadVersions(popupKey)
+    const next: ReadVersions = {}
+    for (const entry of items) {
+      if (entry.version === version || seen[entry.id] === entry.version)
+        next[entry.id] = entry.version
+    }
+    try {
+      localStorage.setItem(popupKey, JSON.stringify(next))
+    } catch {
+      // Storage may be blocked. Never block the login form on persistence.
+    }
+    setVersion(undefined)
+  }
+
+  return (
+    <Dialog
+      open
+      onOpenChange={(visible) => {
+        if (!visible) dismiss()
+      }}
+    >
+      <DialogContent
+        aria-describedby={undefined}
+        data-lanqin-i18n-ignore
+        className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md flex-col gap-0 overflow-hidden rounded-xl p-0 shadow-none sm:rounded-xl"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          heading.current?.focus({ preventScroll: true })
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          trigger.current?.focus({ preventScroll: true })
+        }}
+      >
+        <div className="flex shrink-0 items-center gap-2 border-b px-5 py-4 pr-12 text-sm font-medium">
+          <BrandMark className="size-6" />
+          {uiText("网站公告")}
+          <time
+            className="ml-auto whitespace-nowrap text-xs font-normal text-muted-foreground max-[370px]:hidden"
+            dateTime={item.updatedAt}
+            title={formatDateTime(item.updatedAt, language)}
+          >
+            {formatDate(item.updatedAt, language)}
+          </time>
+        </div>
+        <div className="min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6" tabIndex={0}>
+          <DialogTitle
+            ref={heading}
+            tabIndex={-1}
+            dir="auto"
+            translate="no"
+            className="mb-3 text-xl leading-snug outline-none [overflow-wrap:anywhere]"
+          >
+            {item.title}
+          </DialogTitle>
+          <p
+            dir="auto"
+            translate="no"
+            className="select-text whitespace-pre-wrap text-sm leading-6 text-foreground/85 [overflow-wrap:anywhere]"
+          >
+            {item.body}
+          </p>
+        </div>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-t bg-muted/25 px-5 py-4">
+          <CopyAnnouncement body={item.body} language={language} />
+          <DialogClose asChild>
+            <Button type="button">{uiText("继续登录")}</Button>
+          </DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+type AnnouncementBodyProps = { body: string; language: Language }
+
+function AnnouncementBody({ body, language }: AnnouncementBodyProps) {
+  return (
+    <div className="px-4 pb-3">
+      <p
+        translate="no"
+        dir="auto"
+        className="select-text whitespace-pre-wrap text-sm leading-7 text-foreground/85 [overflow-wrap:anywhere]"
+      >
+        {body}
+      </p>
+      <div className="mt-4 flex justify-end border-t pt-2">
+        <CopyAnnouncement body={body} language={language} />
+      </div>
+    </div>
+  )
+}
+
+function CopyAnnouncement({ body, language }: AnnouncementBodyProps) {
   const [status, setStatus] = React.useState<"copied" | "failed">()
   React.useEffect(() => {
     if (!status) return
@@ -304,26 +432,17 @@ function AnnouncementBody({ body, language }: { body: string; language: Language
   }
 
   return (
-    <div className="px-4 pb-3">
-      <p
-        translate="no"
-        dir="auto"
-        className="select-text whitespace-pre-wrap text-sm leading-7 text-foreground/85 [overflow-wrap:anywhere]"
-      >
-        {body}
-      </p>
-      <div
-        aria-live="polite"
-        className="mt-4 flex items-center justify-end gap-2 border-t pt-2 text-xs text-muted-foreground"
-      >
-        {status === "failed" && <span>{uiText("复制失败，请手动复制", undefined, language)}</span>}
-        <Button type="button" size="sm" variant="ghost" className="shrink-0 px-2" onClick={copy}>
-          {status === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}
-          {status === "copied"
-            ? uiText("已复制", undefined, language)
-            : uiText("复制", undefined, language)}
-        </Button>
-      </div>
+    <div
+      aria-live="polite"
+      className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground"
+    >
+      {status === "failed" && <span>{uiText("复制失败，请手动复制", undefined, language)}</span>}
+      <Button type="button" size="sm" variant="ghost" className="shrink-0 px-2" onClick={copy}>
+        {status === "copied" ? <Check aria-hidden /> : <Copy aria-hidden />}
+        {status === "copied"
+          ? uiText("已复制", undefined, language)
+          : uiText("复制", undefined, language)}
+      </Button>
     </div>
   )
 }

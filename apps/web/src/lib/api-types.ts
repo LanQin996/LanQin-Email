@@ -4,6 +4,7 @@ export type Announcement = {
   title: string
   body: string
   public: boolean
+  loginPopup: boolean
   pinned: boolean
   published: boolean
   updatedAt: string
@@ -18,7 +19,7 @@ export type AnnouncementBoard = {
 export type AnnouncementChange = { revision: string; id: string } & (
   | ({ action: "publish" | "draft"; notifyByEmail?: boolean; audienceRevision?: string } & Pick<
       Announcement,
-      "title" | "body" | "public" | "pinned"
+      "title" | "body" | "public" | "loginPopup" | "pinned"
     >)
   | { action: "withdraw" | "delete" }
 )

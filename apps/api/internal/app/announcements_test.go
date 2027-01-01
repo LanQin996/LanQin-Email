@@ -59,13 +59,22 @@ func assertAnnouncementContract(t *testing.T, a *App) {
 		t.Fatal("stale edit was accepted")
 	}
 	change.ID, change.Public, change.Action = board.Items[0].ID, false, "publish"
+	change.Revision, change.LoginPopup = board.Revision, true
+	if admin.do("POST", adminPath, change, nil) != 400 {
+		t.Fatal("accepted login popup for a private announcement")
+	}
+	change.LoginPopup = false
 	post(change)
 	check(member, memberPath, 1)
 	check(admin, publicPath, 0)
 	old := board.Items[0]
-	change.Public, change.Pinned = true, true
+	change.Public, change.Pinned, change.LoginPopup = true, true, true
 	post(change)
 	check(guest, publicPath, 1)
+	var visible announcementBoard
+	if guest.do("GET", publicPath, nil, &visible) != 200 || len(visible.Items) != 1 || !visible.Items[0].LoginPopup {
+		t.Fatal("public popup flag missing")
+	}
 	if board.Items[0].ID != old.ID || board.Items[0].Version == old.Version || board.Items[0].Body != change.Body || !board.Items[0].Pinned {
 		t.Fatal("edit did not preserve identity, plain text or refresh version")
 	}
