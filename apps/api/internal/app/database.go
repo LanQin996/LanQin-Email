@@ -58,6 +58,16 @@ func normalizeDatabaseConfig(cfg Config) Config {
 }
 
 func openDatabase(ctx context.Context, cfg Config) (*sql.DB, error) {
+	return openDatabaseMonitored(ctx, cfg, nil)
+}
+
+func openDatabaseMonitored(ctx context.Context, cfg Config, monitor *resourceMonitor) (*sql.DB, error) {
+	openConnector := func(connector driver.Connector) *sql.DB {
+		if monitor != nil {
+			connector = monitoredConnector{inner: connector, monitor: monitor}
+		}
+		return sql.OpenDB(connector)
+	}
 	cfg = normalizeDatabaseConfig(cfg)
 
 	var (
@@ -70,6 +80,17 @@ func openDatabase(ctx context.Context, cfg Config) (*sql.DB, error) {
 			return nil, errors.New("sqlite database path is required")
 		}
 		db, err = sql.Open("sqlite", cfg.DBPath)
+		if err == nil && monitor != nil {
+			d := db.Driver()
+			_ = db.Close()
+			var connector driver.Connector = monitorDSNConnector{d: d, dsn: cfg.DBPath}
+			if dc, ok := d.(driver.DriverContext); ok {
+				connector, err = dc.OpenConnector(cfg.DBPath)
+			}
+			if err == nil {
+				db = openConnector(connector)
+			}
+		}
 		if err == nil {
 			// SQLite serializes writes. A single shared connection also ensures that
 			// connection-scoped PRAGMAs apply consistently.
@@ -88,7 +109,7 @@ func openDatabase(ctx context.Context, cfg Config) (*sql.DB, error) {
 		if connectorErr != nil {
 			return nil, errors.New("invalid mysql database configuration")
 		}
-		db = sql.OpenDB(connector)
+		db = openConnector(connector)
 	case databaseDriverPostgres:
 		if strings.TrimSpace(cfg.DBDSN) == "" {
 			return nil, errors.New("postgres database DSN is required")
@@ -98,7 +119,7 @@ func openDatabase(ctx context.Context, cfg Config) (*sql.DB, error) {
 			return nil, errors.New("invalid postgres database DSN")
 		}
 		connector := stdlib.GetConnector(*pgxConfig)
-		db = sql.OpenDB(rebindingConnector{inner: connector})
+		db = openConnector(rebindingConnector{inner: connector})
 	default:
 		return nil, fmt.Errorf("unsupported database driver %q (supported: sqlite, mysql, postgres)", cfg.DBDriver)
 	}

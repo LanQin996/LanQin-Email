@@ -10,6 +10,7 @@ import (
 const defaultMaildirScanSeconds = 5
 
 type Config struct {
+	MonitoringEnabled               bool
 	Addr                            string
 	DBDriver                        string
 	DBDSN                           string
@@ -96,6 +97,7 @@ func LoadConfig() Config {
 	dataDir := getenv("LANQIN_DATA_DIR", "./data")
 	databaseDSN := getenv("LANQIN_DATABASE_URL", getenv("LANQIN_DB_DSN", ""))
 	return Config{
+		MonitoringEnabled:               getenvBool("LANQIN_MONITORING_ENABLED", true),
 		Addr:                            getenv("LANQIN_ADDR", ":8080"),
 		DBDriver:                        strings.ToLower(getenv("LANQIN_DB_DRIVER", databaseDriverSQLite)),
 		DBDSN:                           databaseDSN,

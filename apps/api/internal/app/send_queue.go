@@ -263,6 +263,9 @@ func (a *App) processSendQueueItem(ctx context.Context, id string) {
 		}
 		return
 	}
+	done := a.monitor.startTask("sendQueue")
+	failed, processed := true, 0
+	defer func() { done(failed, processed) }()
 	if err := a.sendSMTP(item.MailFrom, item.Recipients, item.MIMEBytes); err != nil {
 		a.markSendQueueFailed(ctx, item, err)
 		return
@@ -274,6 +277,7 @@ func (a *App) processSendQueueItem(ctx context.Context, id string) {
 		a.log.Warn("failed to mark send queue delivered", "id", item.ID, "error", err)
 		return
 	}
+	failed, processed = false, 1
 }
 
 func (a *App) markSendQueueDelivered(ctx context.Context, item sendQueueItem) error {

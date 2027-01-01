@@ -6224,5 +6224,109 @@
   },
   "页面加载失败": { "zh-TW": "頁面載入失敗", "en": "Could not load this page" },
   "使用经典主题打开": { "zh-TW": "使用經典主題開啟", "en": "Open with Classic" },
-  "示例邮件": { "zh-TW": "示例郵件", "en": "Sample message" }
+  "示例邮件": { "zh-TW": "示例郵件", "en": "Sample message" },
+  "系统监控": { "zh-TW": "系統監控", "en": "System monitoring" },
+  "监控时间范围": { "zh-TW": "監控時間範圍", "en": "Monitoring time range" },
+  "最近 5 分钟": { "zh-TW": "最近 5 分鐘", "en": "Last 5 minutes" },
+  "最近 15 分钟": { "zh-TW": "最近 15 分鐘", "en": "Last 15 minutes" },
+  "最近 60 分钟": { "zh-TW": "最近 60 分鐘", "en": "Last 60 minutes" },
+  "恢复自动刷新": { "zh-TW": "恢復自動重新整理", "en": "Resume auto-refresh" },
+  "暂停自动刷新": { "zh-TW": "暫停自動重新整理", "en": "Pause auto-refresh" },
+  "自动刷新已暂停": { "zh-TW": "自動重新整理已暫停", "en": "Auto-refresh paused" },
+  "采样间隔": { "zh-TW": "取樣間隔", "en": "Sample interval" },
+  "采样数据过期": { "zh-TW": "取樣資料已過期", "en": "Sample is stale" },
+  "最近采样": { "zh-TW": "最近取樣", "en": "Last sampled" },
+  "正在加载监控数据": { "zh-TW": "正在載入監控資料", "en": "Loading monitoring data" },
+  "监控数据加载失败，请刷新重试。": {
+    "zh-TW": "監控資料載入失敗，請重新整理再試。",
+    "en": "Monitoring data could not be loaded. Refresh to retry."
+  },
+  "资源监控未启用": { "zh-TW": "資源監控未啟用", "en": "Resource monitoring is disabled" },
+  "暂无采样数据": { "zh-TW": "暫無取樣資料", "en": "No samples yet" },
+  "有效样本": { "zh-TW": "有效樣本", "en": "Valid samples" },
+  "最大值": { "zh-TW": "最大值", "en": "Maximum" },
+  "API 进程与数据卷": { "zh-TW": "API 程序與資料卷", "en": "API process and data volume" },
+  "API CPU（单核 100%）": { "zh-TW": "API CPU（單核心 100%）", "en": "API CPU (100% = one core)" },
+  "API 常驻内存": { "zh-TW": "API 常駐記憶體", "en": "API resident memory" },
+  "当前 cgroup CPU 配额（核）": {
+    "zh-TW": "目前 cgroup CPU 配額（核心）",
+    "en": "Current cgroup CPU quota (cores)"
+  },
+  "当前 cgroup 内存": { "zh-TW": "目前 cgroup 記憶體", "en": "Current cgroup memory" },
+  "当前 cgroup 内存上限": {
+    "zh-TW": "目前 cgroup 記憶體上限",
+    "en": "Current cgroup memory limit"
+  },
+  "数据卷已用空间": { "zh-TW": "資料卷已用空間", "en": "Data volume used" },
+  "数据卷总空间": { "zh-TW": "資料卷總空間", "en": "Data volume total" },
+  "数据卷可用空间": { "zh-TW": "資料卷可用空間", "en": "Data volume available" },
+  "API 服务运行时间": { "zh-TW": "API 服務執行時間", "en": "API service uptime" },
+  "Go 运行时": { "zh-TW": "Go 執行階段", "en": "Go runtime" },
+  "Goroutine 数": { "zh-TW": "Goroutine 數量", "en": "Goroutine count" },
+  "堆在用内存": { "zh-TW": "堆積使用中記憶體", "en": "Heap in use" },
+  "堆保留内存": { "zh-TW": "堆積保留記憶體", "en": "Heap reserved" },
+  "堆已归还内存": { "zh-TW": "堆積已歸還記憶體", "en": "Heap released" },
+  "内存分配速率": { "zh-TW": "記憶體配置速率", "en": "Allocation rate" },
+  "窗口内 GC 次数": { "zh-TW": "區間內 GC 次數", "en": "GC cycles in window" },
+  "窗口内 GC 暂停总耗时": { "zh-TW": "區間內 GC 暫停總耗時", "en": "GC pause time in window" },
+  "数据库与接口": { "zh-TW": "資料庫與介面", "en": "Database and API" },
+  "连接池在用 / 空闲 / 上限": {
+    "zh-TW": "連線池使用中 / 閒置 / 上限",
+    "en": "Connections in use / idle / limit"
+  },
+  "窗口内数据库等待次数": { "zh-TW": "區間內資料庫等待次數", "en": "Database waits in window" },
+  "窗口内数据库等待总耗时": {
+    "zh-TW": "區間內資料庫等待總耗時",
+    "en": "Database wait time in window"
+  },
+  "窗口内慢 SQL 调用次数": {
+    "zh-TW": "區間內慢 SQL 呼叫次數",
+    "en": "Slow SQL driver calls in window"
+  },
+  "窗口内请求数": { "zh-TW": "區間內請求數", "en": "Requests in window" },
+  "窗口内 HTTP 错误率（4xx / 5xx）": {
+    "zh-TW": "區間內 HTTP 錯誤率（4xx / 5xx）",
+    "en": "HTTP error rate in window (4xx / 5xx)"
+  },
+  "P50 延迟分桶上界": { "zh-TW": "P50 延遲分桶上限", "en": "P50 latency bucket upper bound" },
+  "P95 延迟分桶上界": { "zh-TW": "P95 延遲分桶上限", "en": "P95 latency bucket upper bound" },
+  "统计窗口": { "zh-TW": "統計區間", "en": "Sampling window" },
+  "邮件任务": { "zh-TW": "郵件工作", "en": "Mail tasks" },
+  "待处理投递任务": { "zh-TW": "待處理投遞工作", "en": "Pending delivery jobs" },
+  "最老待处理投递等待时间": {
+    "zh-TW": "最舊待處理投遞等待時間",
+    "en": "Oldest pending delivery age"
+  },
+  "窗口内成功投递数": { "zh-TW": "區間內成功投遞數", "en": "Successful deliveries in window" },
+  "邮件任务明细（进程启动后累计）": {
+    "zh-TW": "郵件工作明細（程序啟動後累計）",
+    "en": "Mail tasks (since process start)"
+  },
+  "任务": { "zh-TW": "工作", "en": "Task" },
+  "运行中数量": { "zh-TW": "執行中數量", "en": "Running" },
+  "累计次数": { "zh-TW": "累計次數", "en": "Total runs" },
+  "累计失败次数": { "zh-TW": "累計失敗次數", "en": "Total failures" },
+  "累计处理邮件": { "zh-TW": "累計處理郵件", "en": "Total messages processed" },
+  "最近成功时间": { "zh-TW": "最近成功時間", "en": "Last success" },
+  "投递尝试": { "zh-TW": "投遞嘗試", "en": "Delivery attempts" },
+  "Maildir 增量扫描": { "zh-TW": "Maildir 增量掃描", "en": "Maildir incremental scan" },
+  "Maildir 完整扫描": { "zh-TW": "Maildir 完整掃描", "en": "Maildir full scan" },
+  "外部 IMAP 同步": { "zh-TW": "外部 IMAP 同步", "en": "External IMAP sync" },
+  "资源趋势（内存历史）": {
+    "zh-TW": "資源趨勢（記憶體歷史）",
+    "en": "Resource trends (in-memory history)"
+  },
+  "采样时间": { "zh-TW": "取樣時間", "en": "Sample time" },
+  "重启后清空历史": { "zh-TW": "重新啟動後清空歷史", "en": "History resets on restart" },
+  "接口路由（最近窗口）": { "zh-TW": "介面路由（最近區間）", "en": "API routes (last window)" },
+  "路由模板": { "zh-TW": "路由樣板", "en": "Route template" },
+  "其他路由": { "zh-TW": "其他路由", "en": "Other routes" },
+  "未匹配路由及非 API 请求": {
+    "zh-TW": "未符合路由及非 API 請求",
+    "en": "Unmatched routes and non-API requests"
+  },
+  "当前 cgroup CPU（单核 100%）": {
+    "zh-TW": "目前 cgroup CPU（單核心 100%）",
+    "en": "Current cgroup CPU (100% = one core)"
+  }
 }

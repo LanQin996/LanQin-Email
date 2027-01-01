@@ -120,7 +120,7 @@ func (a *App) syncMaildirOnce(ctx context.Context) (int, error) {
 	return counts.total(), err
 }
 
-func (a *App) syncMaildirOnceDetailed(ctx context.Context) (maildirSyncCounts, error) {
+func (a *App) syncMaildirOnceDetailed(ctx context.Context) (result maildirSyncCounts, runErr error) {
 	root := strings.TrimSpace(a.cfg.MaildirRoot)
 	if root == "" {
 		return maildirSyncCounts{}, nil
@@ -142,6 +142,12 @@ func (a *App) syncMaildirOnceDetailed(ctx context.Context) (maildirSyncCounts, e
 	}
 	a.maildirRuns++
 	fullScan := a.maildirRuns == 1 || a.maildirRuns%maildirFullScanEvery == 0
+	kind := "maildirIncremental"
+	if fullScan {
+		kind = "maildirFull"
+	}
+	done := a.monitor.startTask(kind)
+	defer func() { done(runErr != nil || result.FileErrors > 0, result.Imported) }()
 	type pendingDirectory struct {
 		target    maildirScanTarget
 		signature maildirDirectorySignature

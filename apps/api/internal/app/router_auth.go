@@ -22,6 +22,7 @@ func (a *App) Router() http.Handler {
 	r.Use(middleware.RequestID)
 	r.Use(a.clientIPMiddleware())
 	r.Use(backupOAuthSafeLogger)
+	r.Use(a.monitorRequests)
 	r.Use(middleware.Recoverer)
 	r.Use(a.corsMiddleware)
 
@@ -169,6 +170,7 @@ func (a *App) Router() http.Handler {
 			r.Use(a.requireAuth)
 			r.Use(a.requireAdminAccess)
 			r.With(a.requirePermission(PermissionAdminOverview)).Get("/admin/overview", a.handleAdminOverview)
+			r.With(a.requireSuperAdmin).Get("/admin/monitoring", a.handleResourceMonitor)
 			r.With(a.requireAnyPermission(PermissionUsersView, PermissionMailboxesView)).Get("/admin/users", a.handleListUsers)
 			r.With(a.requirePermission(PermissionUsersCreate)).Post("/admin/users", a.handleCreateUser)
 			r.With(a.requirePermission(PermissionUsersUpdate), a.collectionMutationLock).Post("/admin/users/{id}", a.handleUpdateUser)

@@ -820,3 +820,17 @@ Retry and cancellation require `admin.settings.update`: `POST /api/admin/deliver
 ## 域名统一收件
 
 新增 /domains/{id}/collection 读写、/domain-collection-targets 候选邮箱和 /local-delivery-jobs 本地投递诊断接口。仅管理员加域名权限及相应 domains:read / domains:write scope 可调用。目标允许站内跨域，固定保留原件；目标生命周期变更受 409 引用保护。请求、响应、生产投递语义和迁移步骤见 [统一收件说明](DOMAIN_COLLECTION.md)。
+
+### 管理后台资源监控（Web 会话）
+
+`GET /api/admin/monitoring` 仅允许超级管理员 Web 会话访问，不属于 Open API。响应使用 `Cache-Control: no-store`，不返回请求 URL、查询参数、SQL 原文、邮件内容、账号或路径。指标由每个 API 进程独立采集（多实例不自动聚合），每 30 秒采样一次，最多 120 个样本、1 小时内存历史；重启后清空。刷新页面只读取共享历史，不触发采样，未启用时返回 `enabled:false`。可通过 `LANQIN_MONITORING_ENABLED=false` 并重启关闭采样及驱动计时。
+
+- `latest` 与 `history`：最新及历史样本，`at` 为采样时间，`windowSeconds` 为实际采样间隔；首次采样无前一窗口。超过两个采样间隔返回 `stale:true`。空值表示无法取得或没有足够样本，并非零。
+- `os`：Linux API 进程 CPU（100% = 使用一个 CPU 核心）和 RSS，当前可见 cgroup v2 的 CPU（同样以单核为 100%）及内存/配额，数据目录所在文件系统的总量、已用量（不含空闲块）及普通进程可用量。cgroup 是当前资源域，不等于整机指标；不可见限制、无有限配额和其他系统均返回空值。不会遍历邮件目录。
+- `runtime`：进程内 Go heap 与 goroutine；分配速率、GC 次数和暂停时间按相邻样本求差。
+- `db`：数据库连接池统计和等待增量；慢 SQL 调用指数据库驱动的 Query/Exec 调用耗时 ≥ 200 ms（包括驱动内等待，不含连接池等待、返回后的行遍历；重试回退标记不计入）。非数据库整体服务器监控。
+- `requests`、`routes`：最近采样窗口内完成的请求，按注册路由模板及固定 HTTP 方法聚合；4xx/5xx 计为错误，路径与参数不入统计，监控页面的轮询不计入工作负载请求。路由有界（最多 128 项，其他合并）；P50/P95 是固定桶的上界，分别需至少 10/20 个样本，超出最大桶时为空。
+- `queue`：SMTP 启用时每 30 秒最多执行一次 250 ms 有界待处理队列统计查询，失败时置空；不包含 Postfix 自身队列。最老等待时间基于任务创建时间（含延迟重试），无待处理任务时为空。
+- `tasks`：API 进程启动以来的投递尝试、Maildir 增量/完整扫描和外部 IMAP 同步运行数量、失败次数、成功处理邮件数、最近耗时和成功时间；不含发送地址或错误详情。未启用类别独立标明。
+
+操作系统采集仅使用当前进程有权访问的系统接口，无需特权容器、Docker Socket 或主机目录映射。不提供公开 pprof 端点，也不声明宿主机级 CPU/内存或完整分布式服务指标。

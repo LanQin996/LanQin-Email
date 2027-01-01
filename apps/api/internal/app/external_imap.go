@@ -1226,7 +1226,9 @@ func (a *App) migrateExternalIMAP(ctx context.Context) error {
 	return nil
 }
 
-func (a *App) syncExternalIMAPAccount(ctx context.Context, accountID string) (ExternalIMAPSyncRun, error) {
+func (a *App) syncExternalIMAPAccount(ctx context.Context, accountID string) (result ExternalIMAPSyncRun, runErr error) {
+	done := a.monitor.startTask("externalIMAP")
+	defer func() { done(runErr != nil || result.Status != "ok", result.Imported) }()
 	account, err := a.externalIMAPAccountByID(ctx, accountID)
 	if err != nil {
 		return ExternalIMAPSyncRun{}, err
@@ -1262,7 +1264,9 @@ func (a *App) syncExternalIMAPAccount(ctx context.Context, accountID string) (Ex
 	return a.finishExternalIMAPRun(ctx, run, status, nil)
 }
 
-func (a *App) syncExternalIMAPAccountFolder(ctx context.Context, accountID, folderName string) (ExternalIMAPSyncRun, error) {
+func (a *App) syncExternalIMAPAccountFolder(ctx context.Context, accountID, folderName string) (result ExternalIMAPSyncRun, runErr error) {
+	done := a.monitor.startTask("externalIMAP")
+	defer func() { done(runErr != nil || result.Status != "ok", result.Imported) }()
 	account, err := a.externalIMAPAccountByID(ctx, accountID)
 	if err != nil {
 		return ExternalIMAPSyncRun{}, err
