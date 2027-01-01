@@ -22,6 +22,7 @@ Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 
 ## Features
 
+- **Announcements**: Super admins can draft, pin and publish plain-text announcements. Sign-in and registration pages show only explicitly public notices. Optional local email delivery sends at most one copy per eligible account. [Delivery rules](./docs/API.md#site-announcements)
 - **Webmail client**: multiple mailbox switching, folders, reading and composing messages, drafts, scheduled sending, attachments, search, labels, stars, move/delete, read/unread status.
 - **Attachment previews**: view images and multi-page PDFs in your browser. Enter a password to open an encrypted PDF. Files over 25 MB and unsupported formats remain available for download. Attachments are not sent to a third-party viewer.
 - **Sender avatars**: match brand icons to DKIM-verified sender domains. Super admins can upload custom icons, including static SVGs, or enable website icon caching under **System settings → Appearance & themes → Sender avatars**. Automatic website icon fetching is off by default.

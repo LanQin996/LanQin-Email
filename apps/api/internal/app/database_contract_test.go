@@ -56,6 +56,7 @@ func TestExternalDatabaseContract(t *testing.T) {
 			t.Run("site appearance branding", func(t *testing.T) { assertSiteBrandingDatabaseContract(t, a) })
 			t.Run("sender icons", func(t *testing.T) { assertSenderIconContract(t, a) })
 			t.Run("static system settings", func(t *testing.T) { assertStaticSystemSettingSQL(t, a) })
+			t.Run("announcements", func(t *testing.T) { assertAnnouncementContract(t, a) })
 			t.Run("static Maildir scope plans", func(t *testing.T) { assertMaildirScopePlans(t, a) })
 			t.Run("spam inventory", func(t *testing.T) { assertSpamInventory(t, a) })
 			t.Run("encrypted backup destinations", func(t *testing.T) {

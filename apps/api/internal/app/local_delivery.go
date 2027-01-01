@@ -14,8 +14,9 @@ import (
 )
 
 type localDeliveryPayload struct {
-	Message     storedMessage
-	Attachments []AttachmentInput
+	Message             storedMessage
+	Attachments         []AttachmentInput
+	AnnouncementOwnerID string `json:"announcementOwnerId,omitempty"`
 }
 
 func baseRecipient(address string) string {
@@ -241,7 +242,10 @@ func (a *App) processLocalDelivery(ctx context.Context, id string) {
 		return
 	}
 	status := "queued"
-	if attempts >= 8 {
+	if errors.Is(err, errAnnouncementRecipientChanged) {
+		code = "announcement_recipient_changed"
+		status = "failed"
+	} else if attempts >= 8 {
 		status = "failed"
 	}
 	delay := time.Duration(30*(1<<min(attempts, 7))) * time.Second
@@ -258,8 +262,14 @@ func (a *App) completeLocalDelivery(ctx context.Context, id, token string) error
 	if err := json.Unmarshal([]byte(raw), &payload); err != nil {
 		return err
 	}
+	announcement := payload.AnnouncementOwnerID != ""
 	var address string
-	if err := a.db.QueryRowContext(ctx, "SELECT m.address FROM mailboxes m JOIN domains d ON d.id=m.domain_id JOIN users u ON u.id=m.user_id WHERE m.id=? AND m.status='active' AND d.status='active' AND u.disabled=0", target).Scan(&address); err != nil {
+	if announcement {
+		if err := payload.checkAnnouncementRecipient(ctx, a.db, target, a.now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return err
+		}
+		address = payload.Message.To[0]
+	} else if err := a.db.QueryRowContext(ctx, "SELECT m.address FROM mailboxes m JOIN domains d ON d.id=m.domain_id JOIN users u ON u.id=m.user_id WHERE m.id=? AND m.status='active' AND d.status='active' AND u.disabled=0", target).Scan(&address); err != nil {
 		return err
 	}
 	folder, err := a.ensureFolder(ctx, target, "Inbox")
@@ -299,6 +309,11 @@ func (a *App) completeLocalDelivery(ctx context.Context, id, token string) error
 	if err = tx.QueryRowContext(ctx, "SELECT message_id FROM local_delivery_jobs WHERE id=? AND lease_token=?", id, token).Scan(&messageID); err != nil {
 		return err
 	}
+	if announcement {
+		if err = payload.checkAnnouncementRecipient(ctx, tx, target, a.now().UTC().Format(time.RFC3339Nano)); err != nil {
+			return err
+		}
+	}
 	if messageID == "" {
 		messageID, err = a.insertMessageWithDB(ctx, tx, msg, nil)
 		if err != nil {
@@ -336,14 +351,20 @@ func (a *App) completeLocalDelivery(ctx context.Context, id, token string) error
 	}
 	// The inserted message ID survives a crash or Maildir write failure: retry only
 	// finishes filesystem delivery instead of inserting another database message.
-	if err = a.writeStoredMessageToMaildir(ctx, messageID, msg, payload.Attachments, "local-"+messageID); err != nil {
+	if announcement {
+		err = a.writeAnnouncementMaildir(ctx, messageID, msg)
+	} else {
+		err = a.writeStoredMessageToMaildir(ctx, messageID, msg, payload.Attachments, "local-"+messageID)
+	}
+	if err != nil {
 		return err
 	}
 	res, err = a.db.ExecContext(ctx, "UPDATE local_delivery_jobs SET status='delivered',payload='',last_error='',lease_token='',lease_until='',updated_at=? WHERE id=? AND lease_token=?", a.now().UTC().Format(time.RFC3339Nano), id, token)
 	if err != nil {
 		return err
 	}
-	if n, _ := res.RowsAffected(); n == 1 {
+	// Never forward a site announcement via inbound rules or notifications.
+	if n, _ := res.RowsAffected(); n == 1 && !announcement {
 		a.applyInboundControls(ctx, messageID, target, msg.From, msg.Subject)
 	}
 	return nil

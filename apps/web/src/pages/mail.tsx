@@ -21,6 +21,7 @@ import {
 } from "@/lib/compose-attachments"
 import { LanguageSelector } from "@/components/language-selector"
 import { BrandMark } from "@/components/site-brand"
+import { AnnouncementCenter } from "@/components/announcement-center"
 
 import * as React from "react"
 import { useMailSearch } from "@/hooks/use-mail-search"
@@ -2933,6 +2934,7 @@ export function MailPage() {
 
   const desktopToolbar = (
     <div className={cn("flex items-center gap-2", customLayout && "flex-wrap")}>
+      {user && <AnnouncementCenter key={user.id} userId={user.id} />}
       <Button
         size="icon"
         variant="ghost"
@@ -3065,6 +3067,7 @@ export function MailPage() {
             {!selectedId && (
               <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-2 border-b px-3 py-2">
                 {!MobileDock && mobileMenu}
+                {user && <AnnouncementCenter key={user.id} userId={user.id} />}
                 <Button
                   size="icon"
                   variant="ghost"

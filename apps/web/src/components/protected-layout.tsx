@@ -11,6 +11,7 @@ import {
   Inbox,
   LogOut,
   Mailbox,
+  Megaphone,
   Settings,
   ShieldCheck,
   Users,
@@ -41,6 +42,7 @@ import { AdminLayoutContext, getAdminLayoutTemplate } from "@/themes/layouts/adm
 const adminNavigationIcons: Partial<Record<AdminSection, React.ReactNode>> = {
   overview: <BarChart3 aria-hidden />,
   monitoring: <BarChart3 aria-hidden />,
+  announcements: <Megaphone aria-hidden />,
   users: <Users aria-hidden />,
   permissionGroups: <ShieldCheck aria-hidden />,
   domains: <Globe2 aria-hidden />,
@@ -92,7 +94,7 @@ function AdminProtectedContent({ user }: { user: User }) {
   const layoutId = useTemplateLayout("admin")
 
   const visibleSections = adminSectionKeys.filter((key) =>
-    key === "backups" || key === "monitoring"
+    key === "backups" || key === "monitoring" || key === "announcements"
       ? user.role === "admin"
       : hasAnyPermission(user, adminSectionPermissions[key])
   )
