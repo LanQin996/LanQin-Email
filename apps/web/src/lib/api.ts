@@ -1,6 +1,9 @@
 import { ApiError, errorMessage } from "./ui-errors"
 import type {
   User,
+  Announcement,
+  AnnouncementBoard,
+  AnnouncementChange,
   AdminUser,
   AdminOverview,
   Domain,
@@ -136,6 +139,15 @@ export async function request<T>(
 }
 
 export const api = {
+  announcements: (scope: "me" | "public", signal: AbortSignal) =>
+    request<{ items: Announcement[] }>(`/api/${scope}/announcements`, { signal }),
+  adminAnnouncements: (signal: AbortSignal) =>
+    request<AnnouncementBoard>("/api/admin/announcements", { signal }),
+  changeAnnouncement: (change: AnnouncementChange) =>
+    request<AnnouncementBoard>("/api/admin/announcements", {
+      method: "POST",
+      body: JSON.stringify(change),
+    }),
   publicSettings: () => request<PublicSettings>("/api/public/settings"),
   senderIcons: () => request<SenderIconSettings>("/api/admin/settings/sender-icons"),
   changeSenderIcons: (change: SenderIconChange & { revision: string }) =>

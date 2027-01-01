@@ -2,6 +2,7 @@ import { useTemplateLayout } from "@/lib/template-layout"
 import { FrontAuthLayout } from "@/themes/layouts/front/front-auth-layout"
 import { errorMessage } from "@/lib/ui-errors"
 import { AuthBrand } from "@/components/site-brand"
+import { AnnouncementCenter } from "@/components/announcement-center"
 import { uiText, useLanguage as useUiLanguage } from "@/lib/language"
 import * as React from "react"
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom"
@@ -121,6 +122,7 @@ export function RegisterPage() {
         )
       }
     >
+      <AnnouncementCenter />
       <div className="mb-6 flex items-center gap-2 text-sm font-medium text-muted-foreground">
         <UserPlus className="h-4 w-4" />
         {linuxDoRegistration ? uiText("补全 Linux.do 注册信息") : uiText("注册账号")}

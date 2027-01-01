@@ -1,4 +1,5 @@
 import { AdminResourceMonitor } from "@/components/admin-resource-monitor"
+import { AdminAnnouncements } from "@/components/admin-announcements"
 import { SiteBrandingCard } from "@/components/site-branding-card"
 import { SenderIconsCard } from "@/components/sender-icons-card"
 import { SpamLearning, SpamSettingsPanel } from "@/components/spam-settings"
@@ -146,7 +147,7 @@ export function AdminPage() {
   const canSettingsUpdate = hasPermission(user, "admin.settings.update")
   const canTemplatesView = hasPermission(user, "admin.templates.view")
   const visibleSections = sectionKeys.filter((key) =>
-    key === "backups" || key === "monitoring"
+    key === "backups" || key === "monitoring" || key === "announcements"
       ? user?.role === "admin"
       : hasAnyPermission(user, sectionPermissions[key])
   )
@@ -240,9 +241,15 @@ export function AdminPage() {
   ) : null
   return (
     <main className="p-4 sm:p-6">
-      <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-2xl font-semibold tracking-tight">{uiText(sectionLabels[section])}</h1>
-      </div>
+      {section === "announcements" && user?.role === "admin" ? (
+        <AdminAnnouncements key={user.id} userId={user.id} />
+      ) : (
+        <div className="mb-6 flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {uiText(sectionLabels[section])}
+          </h1>
+        </div>
+      )}
 
       {section === "overview" && (
         <OverviewSection

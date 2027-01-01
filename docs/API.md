@@ -10,6 +10,16 @@ Machine-readable OpenAPI 3.1 contract: [`docs/openapi.json`](./openapi.json).
 
 The web-only appearance settings are outside the Open API contract. See the [React theme administration guide](./layouts.md) for the browser routes.
 
+## Site announcements
+
+These are browser routes, not Open API token endpoints. Drafts are visible only to super admins. Public visibility and local email delivery are separate opt-ins.
+
+- 超级管理员在「公告管理」中维护最多 30 条公告（含草稿），标题最多 80 字，正文最多 2000 字，仅支持纯文本。登录用户从邮箱工具栏的公告中心查看，已读状态按账号和公告版本保存在当前浏览器。
+- `GET /api/public/announcements` 仅提供已发布且勾选「登录前公开」的公告，登录页和注册页均可查看。`GET /api/me/announcements` 需要登录并返回全部已发布公告。两者均不公开收件人数或地址。
+- `GET /api/admin/announcements` 和 `POST /api/admin/announcements` 仅允许超级管理员。写入提交当前 `revision` 和 `action`（`draft`、`publish`、`withdraw`、`delete`）；已发布的公告必须先撤下再删除。公告或收件范围变更导致 409 时应重新获取列表并确认，不能自动重放发布请求。
+- 仅发布时可同时设置 `notifyByEmail: true` 和已确认的 `audienceRevision`。每个启用账号只选一个自有、启用、未共享的本地邮箱，优先登录地址匹配的邮箱，其次为最早创建的合格邮箱。无合格邮箱的用户仍可看站内公告。通知不通过外部 IMAP、别名、域归集或自动转发规则发送。
+- 公告和本地投递任务在同一事务中写入，`emailCount` 表示入队数量，不代表全部送达。投递前复核收件资格。同一公告只能安排一次邮件，修改或撤下不会撤回或重发已安排的通知。更换域名前请保持旧入口可访问，登录前公开并不能让用户自动找到新地址。
+
 ## Base URL
 
 All API endpoints are relative to your LanQin Email instance:

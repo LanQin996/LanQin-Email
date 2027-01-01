@@ -2,6 +2,7 @@ import { useTemplateLayout } from "@/lib/template-layout"
 import { FrontAuthLayout } from "@/themes/layouts/front/front-auth-layout"
 import { errorMessage } from "@/lib/ui-errors"
 import { AuthBrand } from "@/components/site-brand"
+import { AnnouncementCenter } from "@/components/announcement-center"
 import { uiText, useLanguage as useUiLanguage } from "@/lib/language"
 import * as React from "react"
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom"
@@ -100,6 +101,7 @@ export function LoginPage() {
         )
       }
     >
+      <AnnouncementCenter />
       <div className="mb-6 flex items-center gap-2 text-sm font-medium text-muted-foreground">
         {challengeToken || linuxDoTwoFactorRequired ? (
           <KeyRound className="h-4 w-4" />

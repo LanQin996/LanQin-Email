@@ -1,3 +1,28 @@
+export type Announcement = {
+  id: string
+  version: string
+  title: string
+  body: string
+  public: boolean
+  pinned: boolean
+  published: boolean
+  updatedAt: string
+}
+
+export type AdminAnnouncement = Announcement & { emailCount?: number }
+export type AnnouncementBoard = {
+  revision: string
+  items: AdminAnnouncement[]
+  audience: { users: number; mailboxes: number; revision: string }
+}
+export type AnnouncementChange = { revision: string; id: string } & (
+  | ({ action: "publish" | "draft"; notifyByEmail?: boolean; audienceRevision?: string } & Pick<
+      Announcement,
+      "title" | "body" | "public" | "pinned"
+    >)
+  | { action: "withdraw" | "delete" }
+)
+
 export type PermissionKey =
   | "mail.access"
   | "mail.messages.read"

@@ -1,4 +1,98 @@
 {
+  "公告已发布，邮件通知已入队": {
+    "zh-TW": "公告已發佈，郵件通知已加入佇列",
+    "en": "Announcement published and emails queued"
+  },
+  "公告已保存": { "zh-TW": "公告已儲存", "en": "Announcement saved" },
+  "无法复制公告，请手动复制": {
+    "zh-TW": "無法複製公告，請手動複製",
+    "en": "Could not copy the announcement. Copy it manually."
+  },
+  "删除这条草稿？": { "zh-TW": "刪除這則草稿？", "en": "Delete this draft?" },
+  "撤下这条公告？": { "zh-TW": "撤下這則公告？", "en": "Unpublish this announcement?" },
+  "确认发布并发送邮件？": {
+    "zh-TW": "確認發佈並傳送郵件？",
+    "en": "Publish and send email notifications?"
+  },
+  "确认公开发布？": { "zh-TW": "確認公開發佈？", "en": "Publish publicly?" },
+  "确认发布公告？": { "zh-TW": "確認發佈公告？", "en": "Publish this announcement?" },
+  "公告管理": { "zh-TW": "公告管理", "en": "Announcements" },
+  "新建公告": { "zh-TW": "新增公告", "en": "New announcement" },
+  "正在加载公告…": { "zh-TW": "正在載入公告…", "en": "Loading announcements…" },
+  "公告加载失败": { "zh-TW": "公告載入失敗", "en": "Failed to load announcements" },
+  "已发布": { "zh-TW": "已發佈", "en": "Published" },
+  "草稿": { "zh-TW": "草稿", "en": "Drafts" },
+  "暂无公告": { "zh-TW": "暫無公告", "en": "No announcements" },
+  "置顶": { "zh-TW": "置頂", "en": "Pinned" },
+  "登录前公开": { "zh-TW": "登入前公開", "en": "Public before sign-in" },
+  "仅登录后": { "zh-TW": "僅登入後", "en": "Signed-in users only" },
+  "已入队 {0} 封": { "zh-TW": "已加入佇列 {0} 封", "en": "Emails queued: {0}" },
+  "编辑公告": { "zh-TW": "編輯公告", "en": "Edit announcement" },
+  "复制公告": { "zh-TW": "複製公告", "en": "Copy announcement" },
+  "公告标题": { "zh-TW": "公告標題", "en": "Title" },
+  "输入公告标题": { "zh-TW": "輸入公告標題", "en": "Enter a title" },
+  "公告正文": { "zh-TW": "公告內文", "en": "Message" },
+  "输入公告正文，支持换行": {
+    "zh-TW": "輸入公告內文，支援換行",
+    "en": "Write your announcement. Line breaks are preserved."
+  },
+  "公告标题或正文超出字数限制": {
+    "zh-TW": "公告標題或內文超出字數限制",
+    "en": "The title or message exceeds the character limit."
+  },
+  "置顶公告": { "zh-TW": "置頂公告", "en": "Pin announcement" },
+  "同时发送邮件通知": { "zh-TW": "同時傳送郵件通知", "en": "Also send email notifications" },
+  "可通知 {0} 人": { "zh-TW": "可通知 {0} 人", "en": "Recipients: {0}" },
+  "此公告已安排邮件通知，修改或撤下不会重发或撤回邮件。": {
+    "zh-TW": "此公告已安排郵件通知，修改或撤下不會重新傳送或撤回郵件。",
+    "en": "Emails have been queued. Editing or unpublishing will not resend or recall them."
+  },
+  "公告或收件名单已变化，请刷新后重新确认。": {
+    "zh-TW": "公告或收件名單已變更，請重新整理後再次確認。",
+    "en": "The announcements or recipients have changed. Refresh and review before confirming."
+  },
+  "最多保留 30 条公告，请先删除不需要的草稿。": {
+    "zh-TW": "最多保留 30 則公告，請先刪除不需要的草稿。",
+    "en": "You can keep up to 30 announcements. Delete an unused draft first."
+  },
+  "未能确认保存结果，请刷新公告列表。": {
+    "zh-TW": "無法確認儲存結果，請重新整理公告清單。",
+    "en": "Could not confirm the save. Refresh the announcement list."
+  },
+  "放弃编辑并刷新": { "zh-TW": "放棄編輯並重新整理", "en": "Discard edits and refresh" },
+  "撤下": { "zh-TW": "撤下", "en": "Unpublish" },
+  "保存草稿": { "zh-TW": "儲存草稿", "en": "Save draft" },
+  "发布并通知": { "zh-TW": "發佈並通知", "en": "Publish and notify" },
+  "更新公告": { "zh-TW": "更新公告", "en": "Update announcement" },
+  "发布公告": { "zh-TW": "發佈公告", "en": "Publish" },
+  "放弃未保存的修改？": { "zh-TW": "放棄未儲存的修改？", "en": "Discard unsaved changes?" },
+  "登录页和注册页对所有访客公开，登录后也可查看。": {
+    "zh-TW": "登入頁與註冊頁對所有訪客公開，登入後也可查看。",
+    "en": "Visible to all visitors on the sign-in and registration pages and to signed-in users."
+  },
+  "仅登录用户可在公告中心查看。": {
+    "zh-TW": "僅登入使用者可在公告中心查看。",
+    "en": "Only signed-in users can see this in Announcements."
+  },
+  "向 {0} 位用户各投递一封邮件": {
+    "zh-TW": "向 {0} 位使用者各投遞一封郵件",
+    "en": "Send one email per user ({0} recipients)"
+  },
+  "仅投递到自有本地邮箱，优先使用登录地址对应的邮箱。邮件发出后无法撤回。": {
+    "zh-TW": "僅投遞至自有本機信箱，優先使用登入地址對應的信箱。郵件寄出後無法撤回。",
+    "en": "Only owned local mailboxes are eligible. The sign-in address is preferred. Emails cannot be recalled."
+  },
+  "{0} 位用户没有可用的本地邮箱，仅接收站内公告。": {
+    "zh-TW": "{0} 位使用者沒有可用的本機信箱，僅接收站內公告。",
+    "en": "No eligible local mailbox: {0}. These users will only see the announcement on the site."
+  },
+  "放弃修改": { "zh-TW": "放棄修改", "en": "Discard changes" },
+  "确认发布并通知": { "zh-TW": "確認發佈並通知", "en": "Confirm and notify" },
+  "确认发布": { "zh-TW": "確認發佈", "en": "Confirm publication" },
+  "确认撤下": { "zh-TW": "確認撤下", "en": "Confirm unpublishing" },
+  "确认删除": { "zh-TW": "確認刪除", "en": "Confirm deletion" },
+  "公告中心": { "zh-TW": "公告中心", "en": "Announcements" },
+  "无法加载公告": { "zh-TW": "無法載入公告", "en": "Could not load announcements" },
   "回复全部": { "zh-TW": "回覆全部", "en": "Reply all" },
   "无法加载历史邮件": { "zh-TW": "無法載入歷史郵件", "en": "Unable to load earlier message" },
   "反垃圾": { "zh-TW": "反垃圾", "en": "Anti-spam" },
