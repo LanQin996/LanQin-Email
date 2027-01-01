@@ -14,6 +14,8 @@ The web-only appearance settings are outside the Open API contract. See the [Rea
 
 These are browser routes, not Open API token endpoints. Drafts are visible only to super admins. Public visibility and local email delivery are separate opt-ins.
 
+- 可选的 `loginPopup` 默认为关闭，仅允许与 `public: true` 同时启用。登录页每次进入最多自动弹出一条未关闭的公告，置顶优先，同组按更新时间排序；关闭后按浏览器和公告版本记忆，更新发布后重新提醒。注册页、登录二次验证和邮箱内不自动弹窗。关闭弹窗不影响公告中心的已读状态。
+
 - 超级管理员在「公告管理」中维护最多 30 条公告（含草稿），标题最多 80 字，正文最多 2000 字，仅支持纯文本。登录用户从邮箱工具栏的公告中心查看，已读状态按账号和公告版本保存在当前浏览器。
 - `GET /api/public/announcements` 仅提供已发布且勾选「登录前公开」的公告，登录页和注册页均可查看。`GET /api/me/announcements` 需要登录并返回全部已发布公告。两者均不公开收件人数或地址。
 - `GET /api/admin/announcements` 和 `POST /api/admin/announcements` 仅允许超级管理员。写入提交当前 `revision` 和 `action`（`draft`、`publish`、`withdraw`、`delete`）；已发布的公告必须先撤下再删除。公告或收件范围变更导致 409 时应重新获取列表并确认，不能自动重放发布请求。

@@ -5,6 +5,7 @@ import {
   Copy,
   Eye,
   Globe,
+  PanelsTopLeft,
   Mail,
   Megaphone,
   Pencil,
@@ -45,6 +46,7 @@ const empty: AdminAnnouncement = {
   title: "",
   body: "",
   public: false,
+  loginPopup: false,
   pinned: false,
   published: false,
   updatedAt: "",
@@ -158,6 +160,7 @@ export function AdminAnnouncements({ userId }: { userId: string }) {
       title: draft.title.trim(),
       body: draft.body.trim(),
       public: draft.public,
+      loginPopup: draft.public && !!draft.loginPopup,
       pinned: draft.pinned,
       ...(notify && action === "publish"
         ? { notifyByEmail: true, audienceRevision: audience?.revision }
@@ -274,7 +277,9 @@ export function AdminAnnouncements({ userId }: { userId: string }) {
                   <span className="mt-1 flex flex-wrap gap-2 text-xs text-muted-foreground">
                     <span className="inline-flex items-center gap-1">
                       {item.public ? <Globe className="!size-3" /> : <Bell className="!size-3" />}
-                      {uiText(item.public ? "登录前公开" : "仅登录后")}
+                      {uiText(
+                        item.loginPopup ? "登录页弹窗" : item.public ? "登录前公开" : "仅登录后"
+                      )}
                     </span>
                     {!!item.emailCount && (
                       <span className="inline-flex items-center gap-1">
@@ -374,9 +379,22 @@ export function AdminAnnouncements({ userId }: { userId: string }) {
                     id="announcement-public"
                     checked={draft.public}
                     disabled={busy}
-                    onCheckedChange={(visible) => change({ public: visible })}
+                    onCheckedChange={(visible) => change({ public: visible, loginPopup: false })}
                   />
                 </Label>
+                {draft.public && (
+                  <Label className="flex items-center gap-3 py-3" htmlFor="announcement-popup">
+                    <PanelsTopLeft aria-hidden className="size-4 text-muted-foreground" />
+                    <span className="flex-1 leading-5">{uiText("登录页弹窗")}</span>
+                    <span className="text-xs text-muted-foreground">{uiText("每个版本一次")}</span>
+                    <Switch
+                      id="announcement-popup"
+                      checked={!!draft.loginPopup}
+                      disabled={busy}
+                      onCheckedChange={(loginPopup) => change({ loginPopup })}
+                    />
+                  </Label>
+                )}
                 <Label
                   className="flex flex-wrap items-center gap-3 py-3"
                   htmlFor="announcement-email"
@@ -500,6 +518,14 @@ export function AdminAnnouncements({ userId }: { userId: string }) {
                     )}
                   </span>
                 </div>
+                {draft.public && draft.loginPopup && (
+                  <div className="flex items-start gap-3">
+                    <PanelsTopLeft className="mt-1 size-4 shrink-0" aria-hidden />
+                    {uiText(
+                      "登录页将自动弹出此公告，同一浏览器关闭后不再弹出，更新公告后重新提醒。"
+                    )}
+                  </div>
+                )}
                 {notify && audience && (
                   <div className="flex items-start gap-3">
                     <Mail aria-hidden className="mt-1 size-4 shrink-0" />

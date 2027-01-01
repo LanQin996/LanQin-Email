@@ -25,6 +25,14 @@
   "暂无公告": { "zh-TW": "暫無公告", "en": "No announcements" },
   "置顶": { "zh-TW": "置頂", "en": "Pinned" },
   "登录前公开": { "zh-TW": "登入前公開", "en": "Public before sign-in" },
+  "登录页弹窗": { "zh-TW": "登入頁彈窗", "en": "Sign-in page popup" },
+  "每个版本一次": { "zh-TW": "每個版本一次", "en": "Once per version" },
+  "登录页将自动弹出此公告，同一浏览器关闭后不再弹出，更新公告后重新提醒。": {
+    "zh-TW": "登入頁將自動顯示此公告，在同一瀏覽器關閉後不再彈出，更新公告後重新提醒。",
+    "en": "Show this announcement on the sign-in page. After dismissal, it will only reappear in this browser if updated."
+  },
+  "网站公告": { "zh-TW": "網站公告", "en": "Notice" },
+  "继续登录": { "zh-TW": "繼續登入", "en": "Continue to sign in" },
   "仅登录后": { "zh-TW": "僅登入後", "en": "Signed-in users only" },
   "已入队 {0} 封": { "zh-TW": "已加入佇列 {0} 封", "en": "Emails queued: {0}" },
   "编辑公告": { "zh-TW": "編輯公告", "en": "Edit announcement" },

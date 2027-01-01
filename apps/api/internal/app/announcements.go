@@ -24,6 +24,7 @@ type announcement struct {
 	Body       string `json:"body"`
 	UpdatedAt  string `json:"updatedAt"`
 	Public     bool   `json:"public"`
+	LoginPopup bool   `json:"loginPopup"`
 	Pinned     bool   `json:"pinned"`
 	Published  bool   `json:"published"`
 	EmailCount int    `json:"emailCount,omitempty"`
@@ -41,6 +42,7 @@ type announcementChange struct {
 	Title            string `json:"title"`
 	Body             string `json:"body"`
 	Public           bool   `json:"public"`
+	LoginPopup       bool   `json:"loginPopup"`
 	Pinned           bool   `json:"pinned"`
 	NotifyByEmail    bool   `json:"notifyByEmail,omitempty"`
 	AudienceRevision string `json:"audienceRevision,omitempty"`
@@ -101,6 +103,10 @@ func (b *announcementBoard) apply(change announcementChange, now string) int {
 			b.Items[idx].UpdatedAt = now
 		}
 	case "publish", "draft":
+		// A popup must never implicitly promote a private announcement.
+		if change.LoginPopup && !change.Public {
+			return 400
+		}
 		title, body := strings.TrimSpace(change.Title), strings.TrimSpace(change.Body)
 		if title == "" || body == "" || utf8.RuneCountInString(title) > 80 || utf8.RuneCountInString(body) > 2000 ||
 			strings.IndexFunc(title, unicode.IsControl) >= 0 || strings.ContainsRune(body, 0) {
@@ -124,7 +130,8 @@ func (b *announcementBoard) apply(change announcementChange, now string) int {
 		}
 		item := announcement{
 			ID: change.ID, Version: newID("rev"), Title: title, Body: body, UpdatedAt: now,
-			Public: change.Public, Pinned: change.Pinned, Published: change.Action == "publish", EmailCount: emailCount,
+			Public: change.Public, LoginPopup: change.LoginPopup, Pinned: change.Pinned,
+			Published: change.Action == "publish", EmailCount: emailCount,
 		}
 		b.Items = slices.Insert(b.Items, 0, item)
 	default:
