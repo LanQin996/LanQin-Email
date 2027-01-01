@@ -11,12 +11,14 @@
     "preview": "vite preview --host 0.0.0.0",
     "check:shadcn": "node scripts/check-shadcn.mjs",
     "check:themes": "node --test scripts/themes.test.mjs",
+    "check:compose": "node --test scripts/compose-attachments.test.mjs",
     "lint": "eslint . --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "lint:fix": "eslint . --ext ts,tsx --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,json,css}\"",
     "format:check": "prettier --check \"src/**/*.{ts,tsx,json,css}\"",
-    "check": "pnpm run check:shadcn && pnpm run check:i18n && pnpm run lint && pnpm run format:check && pnpm run build",
-    "check:i18n": "node scripts/check-i18n.mjs && node --test scripts/i18n.test.mjs"
+    "check": "pnpm run check:shadcn && pnpm run check:i18n && pnpm run check:mail-performance && pnpm run check:compose && pnpm run lint && pnpm run format:check && pnpm run build",
+    "check:i18n": "node scripts/check-i18n.mjs && node --test scripts/i18n.test.mjs",
+    "check:mail-performance": "node --test scripts/mail-performance.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.1.12",

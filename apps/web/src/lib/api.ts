@@ -22,6 +22,7 @@ import type {
   SpamSettings,
   SenderIconSettings,
   SenderIconChange,
+  SenderBrandBackfillStatus,
   MailTranslation,
   DNSRecord,
   DNSCheckResult,
@@ -94,9 +95,10 @@ export async function request<T>(
   const controller = new AbortController()
   const timeout = window.setTimeout(() => controller.abort(), timeoutMs || REQUEST_TIMEOUT_MS)
   const externalSignal = requestInit.signal
+  const abortExternal = () => controller.abort()
   if (externalSignal) {
     if (externalSignal.aborted) controller.abort()
-    else externalSignal.addEventListener("abort", () => controller.abort(), { once: true })
+    else externalSignal.addEventListener("abort", abortExternal, { once: true })
   }
   try {
     const res = await fetch(path, {
@@ -118,9 +120,10 @@ export async function request<T>(
       }
       throw new ApiError(res.status, message)
     }
-    return res.json() as Promise<T>
+    return externalSignal ? ((await res.json()) as T) : (res.json() as Promise<T>)
   } catch (error) {
     if (error instanceof DOMException && error.name === "AbortError") {
+      if (externalSignal?.aborted) throw error
       throw new Error("请求超时，请检查后端服务是否正常")
     }
     throw error instanceof ApiError
@@ -128,6 +131,7 @@ export async function request<T>(
       : new Error(error instanceof TypeError ? "网络请求失败" : errorMessage(error))
   } finally {
     window.clearTimeout(timeout)
+    externalSignal?.removeEventListener("abort", abortExternal)
   }
 }
 
@@ -138,6 +142,13 @@ export const api = {
     request<SenderIconSettings>("/api/admin/settings/sender-icons", {
       method: "POST",
       body: JSON.stringify(change),
+    }),
+  senderBrandBackfill: () =>
+    request<SenderBrandBackfillStatus>("/api/admin/settings/sender-icons/backfill"),
+  changeSenderBrandBackfill: (action: "start" | "pause") =>
+    request<SenderBrandBackfillStatus>("/api/admin/settings/sender-icons/backfill", {
+      method: "POST",
+      body: JSON.stringify({ action }),
     }),
   siteLayout: () => request<SiteLayout>("/api/me/site-layout"),
   uiLayouts: () => request<UILayoutSettings>("/api/admin/settings/layouts"),
@@ -789,11 +800,19 @@ export const api = {
     request<ListResponse<ExternalImapAccount>>("/api/mail/external-accounts"),
   externalFolders: (id: string) =>
     request<ListResponse<ExternalImapFolder>>(`/api/mail/external-accounts/${id}/folders`),
-  externalMessages: (id: string, folder: string, cursor = "", q = "", limit = 30) => {
+  externalMessages: (
+    id: string,
+    folder: string,
+    cursor = "",
+    q = "",
+    limit = 30,
+    signal?: AbortSignal
+  ) => {
     const params = new URLSearchParams({ folder, cursor, q })
     params.set("limit", String(limit))
     return request<ListResponse<MailMessage>>(
-      `/api/mail/external-accounts/${id}/messages?${params.toString()}`
+      `/api/mail/external-accounts/${id}/messages?${params.toString()}`,
+      { signal }
     )
   },
   externalMessage: (id: string, remoteId: string) =>
@@ -850,11 +869,18 @@ export const api = {
       `/api/mail/labels/${id}${mailboxId ? `?mailboxId=${encodeURIComponent(mailboxId)}` : ""}`,
       { method: "DELETE" }
     ),
-  messages: (folder: string, q = "", cursor = "", mailboxId?: string, limit = 30) => {
+  messages: (
+    folder: string,
+    q = "",
+    cursor = "",
+    mailboxId?: string,
+    limit = 30,
+    signal?: AbortSignal
+  ) => {
     const params = new URLSearchParams({ folder, q, cursor })
     params.set("limit", String(limit))
     if (mailboxId) params.set("mailboxId", mailboxId)
-    return request<ListResponse<MailMessage>>(`/api/mail/messages?${params.toString()}`)
+    return request<ListResponse<MailMessage>>(`/api/mail/messages?${params.toString()}`, { signal })
   },
   threads: (mailboxId?: string) =>
     request<ListResponse<MailMessage>>(
@@ -862,17 +888,24 @@ export const api = {
     ),
   messageThread: (id: string) =>
     request<ListResponse<MailMessage>>(`/api/mail/messages/${id}/thread`),
-  labelMessages: (labelId: string, q = "", cursor = "", mailboxId?: string, limit = 30) => {
+  labelMessages: (
+    labelId: string,
+    q = "",
+    cursor = "",
+    mailboxId?: string,
+    limit = 30,
+    signal?: AbortSignal
+  ) => {
     const params = new URLSearchParams({ labelId, q, cursor })
     params.set("limit", String(limit))
     if (mailboxId) params.set("mailboxId", mailboxId)
-    return request<ListResponse<MailMessage>>(`/api/mail/messages?${params.toString()}`)
+    return request<ListResponse<MailMessage>>(`/api/mail/messages?${params.toString()}`, { signal })
   },
-  starredMessages: (q = "", cursor = "", mailboxId?: string, limit = 30) => {
+  starredMessages: (q = "", cursor = "", mailboxId?: string, limit = 30, signal?: AbortSignal) => {
     const params = new URLSearchParams({ q, cursor })
     params.set("limit", String(limit))
     if (mailboxId) params.set("mailboxId", mailboxId)
-    return request<ListResponse<MailMessage>>(`/api/mail/starred?${params.toString()}`)
+    return request<ListResponse<MailMessage>>(`/api/mail/starred?${params.toString()}`, { signal })
   },
   message: (id: string, options: { markRead?: boolean } = {}) =>
     request<MailMessage>(
@@ -902,6 +935,14 @@ export const api = {
   scheduledSends: (mailboxId?: string) =>
     request<ListResponse<ScheduledSend>>(
       `/api/mail/scheduled-sends${mailboxId ? `?mailboxId=${encodeURIComponent(mailboxId)}` : ""}`
+    ),
+  scheduledSendsSummary: (mailboxId: string) =>
+    request<{ count: number; draftIds: string[] }>(
+      `/api/mail/scheduled-sends?mailboxId=${encodeURIComponent(mailboxId)}&summary=1`
+    ),
+  sendQueueSummary: (mailboxId: string) =>
+    request<{ count: number }>(
+      `/api/mail/send-queue?mailboxId=${encodeURIComponent(mailboxId)}&summary=1`
     ),
   scheduleSend: (payload: ScheduleSendPayload) =>
     request<ScheduledSend>("/api/mail/schedule-send", {

@@ -74,7 +74,7 @@ func (a *App) remoteThemeState(ctx context.Context) (remoteThemeState, error) {
 		return remoteThemeState{Locked: true}, nil
 	}
 	var value string
-	err := a.db.QueryRowContext(ctx, "SELECT value FROM system_settings WHERE "+keyColumnSQL(a.cfg.DBDriver)+"=?", remoteThemeSetting).Scan(&value)
+	err := readSystemSetting(ctx, a.db, a.cfg.DBDriver, remoteThemeSetting).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return remoteThemeState{Enabled: true}, nil
 	}
@@ -103,7 +103,7 @@ func (a *App) handleSetThemeRemote(w http.ResponseWriter, r *http.Request) {
 		respondJSON(w, 200, remoteThemeState{Locked: true})
 		return
 	}
-	_, err := a.db.ExecContext(r.Context(), systemSettingUpsertSQL(a.cfg.DBDriver), remoteThemeSetting, strconv.FormatBool(enabled), a.now().UTC().Format(time.RFC3339Nano))
+	_, err := upsertSystemSetting(r.Context(), a.db, a.cfg.DBDriver, remoteThemeSetting, strconv.FormatBool(enabled), a.now().UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		respondError(w, 500, "theme storage unavailable")
 		return

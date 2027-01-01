@@ -260,6 +260,7 @@ export type MailMessage = {
   imapModseq: number
   messageId: string
   threadId?: string
+  replyToMessageId?: string
   threadCount?: number
   subject: string
   from: string
@@ -300,6 +301,7 @@ export type MailTranslation = {
   truncated: boolean
 }
 export type SendPayload = {
+  replyToMessageId?: string
   mailboxId?: string
   to: string[]
   cc: string[]
@@ -673,6 +675,15 @@ export type SenderIconChange =
   | { action: "save"; domain: string; name: string; image?: string }
   | { action: "delete"; domain: string }
   | { action: "clear" }
+
+export type SenderBrandBackfillStatus = {
+  state: "idle" | "queued" | "running" | "paused" | "done" | "disabled"
+  pending: number
+  scanned: number
+  verified: number
+  skipped: number
+  failed: number
+}
 
 export type PublicSettings = {
   senderAvatarColors?: boolean

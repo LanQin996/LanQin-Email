@@ -99,28 +99,12 @@ func TestMessageSearchFTSAcrossAPIs(t *testing.T) {
 func TestMessageSearchQueryPlanUsesFTS(t *testing.T) {
 	a := newTestApp(t)
 	stopTestWorkers(a)
-	rows, err := a.db.Query(`EXPLAIN QUERY PLAN SELECT m.id FROM messages m
+	plan := sqliteQueryPlan(t, a, `SELECT m.id FROM messages m
 		WHERE m.mailbox_id=? AND m.rowid IN (
 			SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?
 		)`, "mb_test", messageFTSLiteralQuery("performance", webmailSearchColumns))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer rows.Close()
-	var plans []string
-	for rows.Next() {
-		var id, parent, unused int
-		var detail string
-		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-			t.Fatal(err)
-		}
-		plans = append(plans, detail)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(strings.Join(plans, "\n"), "messages_fts VIRTUAL TABLE") {
-		t.Fatalf("query plan does not use messages_fts: %v", plans)
+	if !strings.Contains(plan, "messages_fts VIRTUAL TABLE") {
+		t.Fatalf("query plan does not use messages_fts: %s", plan)
 	}
 }
 

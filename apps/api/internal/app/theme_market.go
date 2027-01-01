@@ -141,11 +141,10 @@ func (a *App) handleThemeMarket(w http.ResponseWriter, r *http.Request) {
 		respondError(w, 500, "theme catalog unavailable")
 		return
 	}
-	query := "SELECT value FROM system_settings WHERE " + keyColumnSQL(a.cfg.DBDriver) + "=?"
 	installed := map[string]bool{}
 	for _, pkg := range packages {
 		var encoded string
-		err := a.db.QueryRowContext(r.Context(), query, themeSettingPrefix+pkg.info.ID).Scan(&encoded)
+		err := readSystemSetting(r.Context(), a.db, a.cfg.DBDriver, themeSettingPrefix+pkg.info.ID).Scan(&encoded)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}

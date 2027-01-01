@@ -3,8 +3,27 @@ package app
 import (
 	"context"
 	"database/sql"
+	"regexp"
 	"strings"
 )
+
+// Outbound reply headers accept exactly one printable, bounded RFC message
+// identifier. Reject rather than sanitizing injected extra header values.
+var outboundReplyID = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_` + "`" + `{|}~-]+@[A-Za-z0-9.-]+$`)
+
+func safeReplyMessageID(value string) string {
+	if strings.ContainsAny(value, "\r\n") {
+		return ""
+	}
+	value = strings.TrimSpace(value)
+	if strings.HasPrefix(value, "<") && strings.HasSuffix(value, ">") {
+		value = value[1 : len(value)-1]
+	}
+	if len(value) > 500 || !outboundReplyID.MatchString(value) {
+		return ""
+	}
+	return "<" + value + ">"
+}
 
 // normalizeMessageID accepts a single RFC 5322 msg-id and removes harmless
 // formatting differences while rejecting malformed values.
@@ -48,7 +67,13 @@ func (a *App) resolveThreadIDWithDB(ctx context.Context, db dbExecutor, mailboxI
 	}); ok {
 		for _, ref := range ids {
 			var existing string
-			if err := q.QueryRowContext(ctx, `SELECT COALESCE(thread_id,'') FROM messages WHERE mailbox_id=? AND lower(trim(message_id,'<>'))=? LIMIT 1`, mailboxID, ref).Scan(&existing); err == nil && strings.TrimSpace(existing) != "" {
+			normalizedID := "lower(trim(message_id,'<>'))"
+			if a.cfg.DBDriver == databaseDriverMySQL {
+				// MySQL's TRIM uses SQL-standard direction syntax rather than
+				// SQLite/PostgreSQL's two-argument character-set form.
+				normalizedID = "lower(trim(trailing '>' from trim(leading '<' from trim(message_id))))"
+			}
+			if err := q.QueryRowContext(ctx, `SELECT COALESCE(thread_id,'') FROM messages WHERE mailbox_id=? AND `+normalizedID+`=? LIMIT 1`, mailboxID, ref).Scan(&existing); err == nil && strings.TrimSpace(existing) != "" {
 				return existing
 			}
 		}

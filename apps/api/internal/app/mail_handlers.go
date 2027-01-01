@@ -440,40 +440,40 @@ func (a *App) handleMailMessages(w http.ResponseWriter, r *http.Request) {
 	a.respondMailMessageList(w, r, access, `m.mailbox_id=? AND m.folder_id=?`, []any{mb.ID, folderID})
 }
 
+// Keep the list's thread count in the same authorization/transport boundary
+// as the thread endpoint. Empty Message-IDs are standalone, not one thread.
+func localThreadCountSQL(access *mailboxReadAccess) (string, []any) {
+	predicate, args := mailboxShareMessagePredicate(access, "mt")
+	return `CASE WHEN COALESCE(m.thread_id,'')='' THEN 1 ELSE
+		(SELECT COUNT(*) FROM messages mt WHERE mt.mailbox_id=m.mailbox_id AND mt.thread_id=m.thread_id
+		AND NOT EXISTS (SELECT 1 FROM external_imap_messages emt WHERE emt.local_message_id=mt.id) AND ` + predicate + `) END`, args
+}
+
 func (a *App) handleMailThreads(w http.ResponseWriter, r *http.Request) {
 	access, err := a.mailboxReadAccessForRequest(r)
 	if err != nil {
 		respondError(w, http.StatusNotFound, "mailbox not found")
 		return
 	}
-	mb := access.Mailbox
-	rows, err := a.db.QueryContext(r.Context(), `SELECT m.id,m.mailbox_id,m.folder_id,COALESCE(f.name,''),m.message_uid,m.imap_uid,m.imap_modseq,m.message_id,COALESCE(m.thread_id,''),m.subject,m.from_addr,COALESCE(m.from_name,''),m.to_addrs,m.cc_addrs,m.bcc_addrs,m.sent_at,m.received_at,m.snippet,m.is_read,m.is_starred,m.has_attachments,m.size_bytes,m.auth_dkim,(SELECT COUNT(*) FROM messages mt WHERE mt.mailbox_id=m.mailbox_id AND mt.thread_id=m.thread_id AND NOT EXISTS (SELECT 1 FROM external_imap_messages emt WHERE emt.local_message_id=mt.id)) FROM messages m LEFT JOIN folders f ON f.id=m.folder_id WHERE m.mailbox_id=? AND NOT EXISTS (SELECT 1 FROM external_imap_messages em WHERE em.local_message_id=m.id) AND m.id=(SELECT m2.id FROM messages m2 WHERE m2.mailbox_id=m.mailbox_id AND m2.thread_id=m.thread_id AND NOT EXISTS (SELECT 1 FROM external_imap_messages em2 WHERE em2.local_message_id=m2.id) ORDER BY m2.received_at DESC,m2.id DESC LIMIT 1) ORDER BY m.received_at DESC,m.id DESC`, mb.ID)
-	if err != nil {
-		respondError(w, http.StatusInternalServerError, "failed to load threads")
-		return
-	}
-	defer rows.Close()
-	items := []MailMessage{}
-	for rows.Next() {
-		msg, err := scanMessageSummary(rows)
-		if err != nil {
-			respondError(w, 500, "failed to scan threads")
-			return
-		}
-		items = append(items, msg)
-	}
-	if err := rows.Err(); err != nil {
-		respondError(w, http.StatusInternalServerError, "failed to load threads")
-		return
-	}
-	a.decorateSenders(r.Context(), items)
-	respondJSON(w, http.StatusOK, map[string]any{"items": items})
+	countSQL, countArgs := localThreadCountSQL(access)
+	visible, visibleArgs := mailboxShareMessagePredicate(access, "m")
+	representative, representativeArgs := mailboxShareMessagePredicate(access, "m2")
+	args := append(countArgs, access.Mailbox.ID)
+	args = append(args, visibleArgs...)
+	args = append(args, representativeArgs...)
+	query := `SELECT m.id,m.mailbox_id,m.folder_id,COALESCE(f.name,''),m.message_uid,m.imap_uid,m.imap_modseq,m.message_id,COALESCE(m.thread_id,''),m.subject,m.from_addr,COALESCE(m.from_name,''),m.to_addrs,m.cc_addrs,m.bcc_addrs,m.sent_at,m.received_at,m.snippet,m.is_read,m.is_starred,m.has_attachments,m.size_bytes,m.auth_dkim,` + countSQL + `
+		FROM messages m LEFT JOIN folders f ON f.id=m.folder_id
+		WHERE m.mailbox_id=? AND NOT EXISTS (SELECT 1 FROM external_imap_messages em WHERE em.local_message_id=m.id) AND ` + visible + `
+		AND (COALESCE(m.thread_id,'')='' OR m.id=(SELECT m2.id FROM messages m2 WHERE m2.mailbox_id=m.mailbox_id AND m2.thread_id=m.thread_id
+		AND NOT EXISTS (SELECT 1 FROM external_imap_messages em2 WHERE em2.local_message_id=m2.id) AND ` + representative + `
+		ORDER BY m2.received_at DESC,m2.id DESC LIMIT 1)) ORDER BY m.received_at DESC,m.id DESC`
+	a.respondThreadSummary(w, r, query, args)
 }
 
 func (a *App) handleMailMessageThread(w http.ResponseWriter, r *http.Request) {
 	msg, err := a.loadMessageForReadRequest(r, chi.URLParam(r, "id"), false)
 	if err != nil {
-		respondError(w, 404, "message not found")
+		respondError(w, http.StatusNotFound, "message not found")
 		return
 	}
 	var external int
@@ -481,17 +481,38 @@ func (a *App) handleMailMessageThread(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusNotFound, "message not found")
 		return
 	}
-	rows, err := a.db.QueryContext(r.Context(), `SELECT m.id,m.mailbox_id,m.folder_id,COALESCE(f.name,''),m.message_uid,m.imap_uid,m.imap_modseq,m.message_id,COALESCE(m.thread_id,''),m.subject,m.from_addr,COALESCE(m.from_name,''),m.to_addrs,m.cc_addrs,m.bcc_addrs,m.sent_at,m.received_at,m.snippet,m.is_read,m.is_starred,m.has_attachments,m.size_bytes,m.auth_dkim,(SELECT COUNT(*) FROM messages mt WHERE mt.mailbox_id=m.mailbox_id AND mt.thread_id=m.thread_id) FROM messages m LEFT JOIN folders f ON f.id=m.folder_id WHERE m.mailbox_id=? AND m.thread_id=? ORDER BY m.received_at,m.id`, msg.MailboxID, msg.ThreadID)
+	access, err := a.mailboxReadAccessWithID(r, msg.MailboxID)
 	if err != nil {
-		respondError(w, 500, "failed to load thread")
+		respondError(w, http.StatusNotFound, "message not found")
+		return
+	}
+	countSQL, countArgs := localThreadCountSQL(access)
+	visible, visibleArgs := mailboxShareMessagePredicate(access, "m")
+	condition, key := "m.thread_id=?", msg.ThreadID
+	if strings.TrimSpace(msg.ThreadID) == "" {
+		condition, key = "m.id=?", msg.ID
+	}
+	args := append(countArgs, msg.MailboxID, key)
+	args = append(args, visibleArgs...)
+	query := `SELECT m.id,m.mailbox_id,m.folder_id,COALESCE(f.name,''),m.message_uid,m.imap_uid,m.imap_modseq,m.message_id,COALESCE(m.thread_id,''),m.subject,m.from_addr,COALESCE(m.from_name,''),m.to_addrs,m.cc_addrs,m.bcc_addrs,m.sent_at,m.received_at,m.snippet,m.is_read,m.is_starred,m.has_attachments,m.size_bytes,m.auth_dkim,` + countSQL + `
+		FROM messages m LEFT JOIN folders f ON f.id=m.folder_id WHERE m.mailbox_id=? AND ` + condition + `
+		AND NOT EXISTS (SELECT 1 FROM external_imap_messages em WHERE em.local_message_id=m.id) AND ` + visible + ` ORDER BY m.received_at,m.id`
+	// The anchor was checked above; all other rows also require the same access.
+	a.respondThreadSummary(w, r, query, args)
+}
+
+func (a *App) respondThreadSummary(w http.ResponseWriter, r *http.Request, query string, args []any) {
+	rows, err := a.db.QueryContext(r.Context(), query, args...)
+	if err != nil {
+		respondError(w, http.StatusInternalServerError, "failed to load thread")
 		return
 	}
 	defer rows.Close()
 	items := []MailMessage{}
 	for rows.Next() {
-		item, e := scanMessageSummary(rows)
-		if e != nil {
-			respondError(w, 500, "failed to scan thread")
+		item, err := scanMessageSummary(rows)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to scan thread")
 			return
 		}
 		items = append(items, item)
@@ -500,8 +521,12 @@ func (a *App) handleMailMessageThread(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "failed to load thread")
 		return
 	}
+	if err := rows.Close(); err != nil {
+		respondError(w, http.StatusInternalServerError, "failed to load thread")
+		return
+	}
 	a.decorateSenders(r.Context(), items)
-	respondJSON(w, 200, map[string]any{"items": items})
+	respondJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (a *App) handleStarredMessages(w http.ResponseWriter, r *http.Request) {
@@ -583,17 +608,20 @@ func (a *App) respondMailMessageListInternal(w http.ResponseWriter, r *http.Requ
 	}
 	countWhere := where
 	countArgs := append([]any(nil), args...)
-	var totalCount int
-	if err := a.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM messages m WHERE `+countWhere, countArgs...).Scan(&totalCount); err != nil {
-		respondError(w, http.StatusInternalServerError, "failed to count messages")
-		return
-	}
 	if cursorReceivedAt != "" {
 		where += ` AND (m.received_at,m.id) < (?,?)`
 		args = append(args, cursorReceivedAt, cursorID)
 	}
 	args = append(args, limit+1)
-	query := `SELECT m.id,m.mailbox_id,m.folder_id,COALESCE(f.name,''),m.message_uid,m.imap_uid,m.imap_modseq,m.message_id,COALESCE(m.thread_id,''),m.subject,m.from_addr,COALESCE(m.from_name,''),m.to_addrs,m.cc_addrs,m.bcc_addrs,m.sent_at,m.received_at,m.snippet,m.is_read,m.is_starred,m.has_attachments,m.size_bytes,m.auth_dkim,(SELECT COUNT(*) FROM messages mt WHERE mt.mailbox_id=m.mailbox_id AND mt.thread_id=m.thread_id)
+	// External IMAP currently has no conversation endpoint. Do not count
+	// local or other external-account messages as members of its thread.
+	countSQL := "1"
+	if !includeExternal {
+		var threadArgs []any
+		countSQL, threadArgs = localThreadCountSQL(access)
+		args = append(threadArgs, args...)
+	}
+	query := `SELECT m.id,m.mailbox_id,m.folder_id,COALESCE(f.name,''),m.message_uid,m.imap_uid,m.imap_modseq,m.message_id,COALESCE(m.thread_id,''),m.subject,m.from_addr,COALESCE(m.from_name,''),m.to_addrs,m.cc_addrs,m.bcc_addrs,m.sent_at,m.received_at,m.snippet,m.is_read,m.is_starred,m.has_attachments,m.size_bytes,m.auth_dkim,` + countSQL + `
 		FROM messages m LEFT JOIN folders f ON f.id=m.folder_id WHERE ` + where + ` ORDER BY m.received_at DESC,m.id DESC LIMIT ?`
 	if offset > 0 {
 		query += ` OFFSET ?`
@@ -618,6 +646,20 @@ func (a *App) respondMailMessageListInternal(w http.ResponseWriter, r *http.Requ
 	if err := rows.Err(); err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to load messages")
 		return
+	}
+	// A complete first page already establishes the exact count; avoid a
+	// redundant scan. Subsequent or incomplete pages retain live COUNT(*)
+	// semantics (including inserts/deletes between page requests).
+	if err := rows.Close(); err != nil {
+		respondError(w, http.StatusInternalServerError, "failed to load messages")
+		return
+	}
+	totalCount := len(items)
+	if cursorReceivedAt != "" || offset > 0 || len(items) > limit {
+		if err := a.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM messages m WHERE `+countWhere, countArgs...).Scan(&totalCount); err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to count messages")
+			return
+		}
 	}
 	next := ""
 	if len(items) > limit {
@@ -816,47 +858,53 @@ func (a *App) handleMailMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		msg.IsRead = true
 	}
+	if msg.Folder == "Drafts" && access != nil && access.Owner {
+		msg.ReplyToMessageID = a.draftReplyMessageID(r.Context(), msg.ID)
+	}
 	a.setSpamInfo(r.Context(), msg)
 	a.decorateSender(r.Context(), msg)
 	respondJSON(w, http.StatusOK, msg)
 }
 
 type mailComposeInput struct {
-	MailboxID   string            `json:"mailboxId"`
-	From        string            `json:"from"`
-	FromName    string            `json:"fromName"`
-	To          []string          `json:"to"`
-	CC          []string          `json:"cc"`
-	BCC         []string          `json:"bcc"`
-	Subject     string            `json:"subject"`
-	Text        string            `json:"text"`
-	HTML        string            `json:"html"`
-	Attachments []AttachmentInput `json:"attachments"`
+	ReplyToMessageID string            `json:"replyToMessageId,omitempty"`
+	MailboxID        string            `json:"mailboxId"`
+	From             string            `json:"from"`
+	FromName         string            `json:"fromName"`
+	To               []string          `json:"to"`
+	CC               []string          `json:"cc"`
+	BCC              []string          `json:"bcc"`
+	Subject          string            `json:"subject"`
+	Text             string            `json:"text"`
+	HTML             string            `json:"html"`
+	Attachments      []AttachmentInput `json:"attachments"`
 }
 
 type mailDraftInput struct {
-	MailboxID   string             `json:"mailboxId"`
-	To          []string           `json:"to"`
-	CC          []string           `json:"cc"`
-	BCC         []string           `json:"bcc"`
-	Subject     string             `json:"subject"`
-	Text        string             `json:"text"`
-	HTML        string             `json:"html"`
-	Attachments *[]AttachmentInput `json:"attachments"`
+	ReplyToMessageID *string            `json:"replyToMessageId,omitempty"`
+	MailboxID        string             `json:"mailboxId"`
+	To               []string           `json:"to"`
+	CC               []string           `json:"cc"`
+	BCC              []string           `json:"bcc"`
+	Subject          string             `json:"subject"`
+	Text             string             `json:"text"`
+	HTML             string             `json:"html"`
+	Attachments      *[]AttachmentInput `json:"attachments"`
 }
 
 type scheduledSendPayload struct {
-	MailboxID   string            `json:"mailboxId"`
-	From        string            `json:"from"`
-	FromName    string            `json:"fromName"`
-	To          []string          `json:"to"`
-	CC          []string          `json:"cc"`
-	BCC         []string          `json:"bcc"`
-	Subject     string            `json:"subject"`
-	Text        string            `json:"text"`
-	HTML        string            `json:"html"`
-	Attachments []AttachmentInput `json:"attachments"`
-	DraftID     string            `json:"draftId,omitempty"`
+	ReplyToMessageID string            `json:"replyToMessageId,omitempty"`
+	MailboxID        string            `json:"mailboxId"`
+	From             string            `json:"from"`
+	FromName         string            `json:"fromName"`
+	To               []string          `json:"to"`
+	CC               []string          `json:"cc"`
+	BCC              []string          `json:"bcc"`
+	Subject          string            `json:"subject"`
+	Text             string            `json:"text"`
+	HTML             string            `json:"html"`
+	Attachments      []AttachmentInput `json:"attachments"`
+	DraftID          string            `json:"draftId,omitempty"`
 }
 
 type ScheduledSend struct {
@@ -980,8 +1028,10 @@ func (a *App) sendMailWithSource(ctx context.Context, user *User, mb *Mailbox, r
 	if err := a.recordSMTPRate(ctx, user, mb, len(allRecipients)); err != nil {
 		return nil, err
 	}
+	replyID := safeReplyMessageID(req.ReplyToMessageID)
 	mimeBytes, err := BuildMIME(MIMEMessage{
-		From: fromAddress, FromName: fromName, To: req.To, CC: req.CC, BCC: req.BCC, Subject: req.Subject, Text: req.Text, HTML: req.HTML, MessageID: messageID, Date: now, Attachments: req.Attachments,
+		InReplyTo: replyID,
+		From:      fromAddress, FromName: fromName, To: req.To, CC: req.CC, BCC: req.BCC, Subject: req.Subject, Text: req.Text, HTML: req.HTML, MessageID: messageID, Date: now, Attachments: req.Attachments,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", errInvalidMIME, err)
@@ -991,7 +1041,7 @@ func (a *App) sendMailWithSource(ctx context.Context, user *User, mb *Mailbox, r
 	if err != nil {
 		return nil, fmt.Errorf("failed to load sent folder: %w", err)
 	}
-	base := storedMessage{MailboxID: mb.ID, FolderID: sentFolderID, MessageUID: newID("uid"), MessageID: messageID, Subject: req.Subject, From: fromAddress, FromName: fromName, To: req.To, CC: req.CC, BCC: req.BCC, SentAt: now, ReceivedAt: now, Snippet: snippetFrom(req.Text, req.HTML), BodyText: req.Text, BodyHTML: req.HTML, IsRead: true}
+	base := storedMessage{InReplyTo: replyID, MailboxID: mb.ID, FolderID: sentFolderID, MessageUID: newID("uid"), MessageID: messageID, Subject: req.Subject, From: fromAddress, FromName: fromName, To: req.To, CC: req.CC, BCC: req.BCC, SentAt: now, ReceivedAt: now, Snippet: snippetFrom(req.Text, req.HTML), BodyText: req.Text, BodyHTML: req.HTML, IsRead: true}
 	sentID, err := a.insertMessage(ctx, base, req.Attachments)
 	if err != nil {
 		return nil, fmt.Errorf("failed to store sent message: %w", err)
@@ -1304,7 +1354,12 @@ func (a *App) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 		if req.Attachments != nil {
 			attachments = *req.Attachments
 		}
-		stored := storedMessage{MailboxID: mb.ID, FolderID: draftsFolderID, MessageUID: newID("uid"), MessageID: messageID, Subject: subject, From: mb.Address, FromName: mb.DisplayName, To: compose.To, CC: compose.CC, BCC: compose.BCC, SentAt: now, ReceivedAt: now, Snippet: snippetFrom(compose.Text, compose.HTML), BodyText: compose.Text, BodyHTML: compose.HTML, IsRead: true}
+		replyID := ""
+		if req.ReplyToMessageID != nil {
+			replyID = safeReplyMessageID(*req.ReplyToMessageID)
+		}
+		// Drafts are standalone until sent.
+		stored := storedMessage{InReplyTo: replyID, ThreadID: normalizeMessageID(messageID), MailboxID: mb.ID, FolderID: draftsFolderID, MessageUID: newID("uid"), MessageID: messageID, Subject: subject, From: mb.Address, FromName: mb.DisplayName, To: compose.To, CC: compose.CC, BCC: compose.BCC, SentAt: now, ReceivedAt: now, Snippet: snippetFrom(compose.Text, compose.HTML), BodyText: compose.Text, BodyHTML: compose.HTML, IsRead: true}
 		draftID, err = a.insertMessage(r.Context(), stored, attachments)
 		if err != nil {
 			respondError(w, http.StatusInternalServerError, "failed to save draft")
@@ -1316,6 +1371,9 @@ func (a *App) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		msg, _ := a.messageByID(r.Context(), draftID, true)
+		if msg != nil {
+			msg.ReplyToMessageID = replyID
+		}
 		respondJSON(w, http.StatusCreated, msg)
 		return
 	}
@@ -1328,17 +1386,23 @@ func (a *App) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 	size := int64(len(compose.Text) + len(compose.HTML))
 	hasAttachments := existing.HasAttachments
 	if req.Attachments != nil {
+		// The limit check has already decoded bounded attachments. Reuse those
+		// bytes for size accounting and storage, validating unlimited inputs
+		// before removing any previous draft files.
+		for i := range *req.Attachments {
+			decoded, err := (*req.Attachments)[i].contentBytes()
+			if err != nil {
+				badRequest(w, errInvalidMIME)
+				return
+			}
+			size += int64(len(decoded))
+		}
 		a.deleteMessageFiles(r.Context(), draftID)
 		if _, err := a.db.ExecContext(r.Context(), `DELETE FROM attachments WHERE message_id=?`, draftID); err != nil {
 			respondError(w, http.StatusInternalServerError, "failed to replace draft attachments")
 			return
 		}
 		hasAttachments = len(*req.Attachments) > 0
-		for _, att := range *req.Attachments {
-			if decoded, err := base64.StdEncoding.DecodeString(att.ContentBase64); err == nil {
-				size += int64(len(decoded))
-			}
-		}
 	} else {
 		var attachmentBytes int64
 		_ = a.db.QueryRowContext(r.Context(), `SELECT COALESCE(SUM(size_bytes),0) FROM attachments WHERE message_id=?`, draftID).Scan(&attachmentBytes)
@@ -1363,11 +1427,18 @@ func (a *App) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if err := a.rewriteMessageMaildir(r.Context(), draftID); err != nil {
+	replyID := a.draftReplyMessageID(r.Context(), draftID)
+	if req.ReplyToMessageID != nil {
+		replyID = safeReplyMessageID(*req.ReplyToMessageID)
+	}
+	if err := a.rewriteMessageMaildir(r.Context(), draftID, replyID); err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to update draft")
 		return
 	}
 	msg, _ := a.messageByID(r.Context(), draftID, true)
+	if msg != nil {
+		msg.ReplyToMessageID = replyID
+	}
 	respondJSON(w, http.StatusOK, msg)
 }
 
@@ -1392,6 +1463,34 @@ func (a *App) handleScheduledSends(w http.ResponseWriter, r *http.Request) {
 	mb, err := a.mailboxForCurrentUser(r)
 	if err != nil {
 		respondError(w, http.StatusNotFound, "mailbox not found")
+		return
+	}
+	if r.URL.Query().Get("summary") == "1" {
+		// The sidebar needs a count and draft locks, not payload_json (which
+		// can contain large attachments). Keep the full list for its own view.
+		rows, err := a.db.QueryContext(r.Context(), `SELECT draft_id FROM scheduled_sends WHERE user_id=? AND mailbox_id=? AND status IN ('pending','sending','failed')`, user.ID, mb.ID)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to load scheduled sends")
+			return
+		}
+		defer rows.Close()
+		count, draftIDs := 0, []string{}
+		for rows.Next() {
+			var id sql.NullString
+			if err := rows.Scan(&id); err != nil {
+				respondError(w, http.StatusInternalServerError, "failed to scan scheduled sends")
+				return
+			}
+			count++
+			if id.Valid && id.String != "" {
+				draftIDs = append(draftIDs, id.String)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to load scheduled sends")
+			return
+		}
+		respondJSON(w, http.StatusOK, map[string]any{"count": count, "draftIds": draftIDs})
 		return
 	}
 	rows, err := a.db.QueryContext(r.Context(), `SELECT id,mailbox_id,draft_id,payload_json,send_at,status,error,created_at,updated_at,sent_at
@@ -1437,6 +1536,17 @@ func (a *App) handleSendQueue(w http.ResponseWriter, r *http.Request) {
 	mb, err := a.mailboxForCurrentUser(r)
 	if err != nil {
 		respondError(w, http.StatusNotFound, "mailbox not found")
+		return
+	}
+	if r.URL.Query().Get("summary") == "1" {
+		// The sidebar counts active or failed items across the selected
+		// mailbox, independently of the queue view's filters and page limit.
+		var count int
+		if err := a.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM send_queue sq JOIN mailboxes mb ON mb.id=sq.mailbox_id WHERE mb.user_id=? AND sq.mailbox_id=? AND sq.status IN ('queued','sending','failed')`, user.ID, mb.ID).Scan(&count); err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to load send queue")
+			return
+		}
+		respondJSON(w, http.StatusOK, map[string]any{"count": count})
 		return
 	}
 	status := strings.TrimSpace(r.URL.Query().Get("status"))
@@ -1729,16 +1839,17 @@ func validSendQueueStatus(status string) bool {
 
 func (a *App) handleScheduleSend(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		MailboxID   string            `json:"mailboxId"`
-		To          []string          `json:"to"`
-		CC          []string          `json:"cc"`
-		BCC         []string          `json:"bcc"`
-		Subject     string            `json:"subject"`
-		Text        string            `json:"text"`
-		HTML        string            `json:"html"`
-		Attachments []AttachmentInput `json:"attachments"`
-		DraftID     string            `json:"draftId"`
-		SendAt      string            `json:"sendAt"`
+		ReplyToMessageID string            `json:"replyToMessageId,omitempty"`
+		MailboxID        string            `json:"mailboxId"`
+		To               []string          `json:"to"`
+		CC               []string          `json:"cc"`
+		BCC              []string          `json:"bcc"`
+		Subject          string            `json:"subject"`
+		Text             string            `json:"text"`
+		HTML             string            `json:"html"`
+		Attachments      []AttachmentInput `json:"attachments"`
+		DraftID          string            `json:"draftId"`
+		SendAt           string            `json:"sendAt"`
 	}
 	if err := a.decodeComposeJSON(r, &req); err != nil {
 		badRequest(w, err)
@@ -1791,7 +1902,7 @@ func (a *App) handleScheduleSend(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	now := a.now().UTC().Format(time.RFC3339Nano)
-	payload := scheduledSendPayload{MailboxID: compose.MailboxID, From: compose.From, FromName: compose.FromName, To: compose.To, CC: compose.CC, BCC: compose.BCC, Subject: compose.Subject, Text: compose.Text, HTML: compose.HTML, Attachments: compose.Attachments, DraftID: draftID}
+	payload := scheduledSendPayload{ReplyToMessageID: safeReplyMessageID(req.ReplyToMessageID), MailboxID: compose.MailboxID, From: compose.From, FromName: compose.FromName, To: compose.To, CC: compose.CC, BCC: compose.BCC, Subject: compose.Subject, Text: compose.Text, HTML: compose.HTML, Attachments: compose.Attachments, DraftID: draftID}
 	item := ScheduledSend{ID: newID("sched"), MailboxID: mb.ID, DraftID: draftID, Subject: payload.Subject, To: payload.To, Snippet: snippetFrom(payload.Text, payload.HTML), SendAt: sendAt.UTC(), Status: "pending", CreatedAt: parseTime(now), UpdatedAt: parseTime(now)}
 	if _, err := a.db.ExecContext(r.Context(), `INSERT INTO scheduled_sends(id,user_id,mailbox_id,draft_id,payload_json,send_at,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)`, item.ID, currentUser(r).ID, mb.ID, nullableString(draftID), jsonEncode(payload), item.SendAt.Format(time.RFC3339Nano), item.Status, now, now); err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to schedule send")
@@ -1929,7 +2040,7 @@ func (a *App) processScheduledSend(ctx context.Context, id, mailboxID, draftID, 
 		a.markScheduledSendFailed(ctx, id, "mail send permission revoked")
 		return
 	}
-	compose := mailComposeInput{MailboxID: payload.MailboxID, To: payload.To, CC: payload.CC, BCC: payload.BCC, Subject: payload.Subject, Text: payload.Text, HTML: payload.HTML, Attachments: payload.Attachments}
+	compose := mailComposeInput{ReplyToMessageID: payload.ReplyToMessageID, MailboxID: payload.MailboxID, To: payload.To, CC: payload.CC, BCC: payload.BCC, Subject: payload.Subject, Text: payload.Text, HTML: payload.HTML, Attachments: payload.Attachments}
 	if _, err := a.sendMailNow(ctx, user, mb, compose); err != nil {
 		a.markScheduledSendFailed(ctx, id, err.Error())
 		return
@@ -2434,7 +2545,13 @@ func (a *App) loadMessageForRequest(r *http.Request, id string, includeBody bool
 }
 
 func (a *App) messageByID(ctx context.Context, id string, includeBody bool) (*MailMessage, error) {
-	row := a.db.QueryRowContext(ctx, `SELECT m.id,COALESCE(m.mailbox_id,''),COALESCE(m.recipient_addr,''),COALESCE(m.folder_id,''),COALESCE(f.name,'Unregistered'),m.message_uid,m.imap_uid,m.imap_modseq,m.message_id,COALESCE(m.thread_id,''),m.subject,m.from_addr,COALESCE(m.from_name,''),m.to_addrs,m.cc_addrs,m.bcc_addrs,m.sent_at,m.received_at,m.snippet,m.body_text,m.body_html,m.is_read,m.is_starred,m.has_attachments,m.size_bytes,COALESCE(m.auth_results,''),COALESCE(m.auth_spf,'unknown'),COALESCE(m.auth_dkim,'unknown'),COALESCE(m.auth_dmarc,'unknown'),COALESCE(m.received_spf,'')
+	// Use constant empty columns for metadata-only callers, preserving the scan shape
+	// without transferring large bodies from the database.
+	bodyColumns := `'' AS body_text, '' AS body_html`
+	if includeBody {
+		bodyColumns = "m.body_text,m.body_html"
+	}
+	row := a.db.QueryRowContext(ctx, `SELECT m.id,COALESCE(m.mailbox_id,''),COALESCE(m.recipient_addr,''),COALESCE(m.folder_id,''),COALESCE(f.name,'Unregistered'),m.message_uid,m.imap_uid,m.imap_modseq,m.message_id,COALESCE(m.thread_id,''),m.subject,m.from_addr,COALESCE(m.from_name,''),m.to_addrs,m.cc_addrs,m.bcc_addrs,m.sent_at,m.received_at,m.snippet,`+bodyColumns+`,m.is_read,m.is_starred,m.has_attachments,m.size_bytes,COALESCE(m.auth_results,''),COALESCE(m.auth_spf,'unknown'),COALESCE(m.auth_dkim,'unknown'),COALESCE(m.auth_dmarc,'unknown'),COALESCE(m.received_spf,'')
 		FROM messages m LEFT JOIN folders f ON f.id=m.folder_id WHERE m.id=?`, id)
 	msg, err := scanMessageFull(row, includeBody)
 	if err != nil {
@@ -2797,6 +2914,7 @@ func scanMessageSummary(row messageSummaryScanner) (MailMessage, error) {
 	}
 	msg.setVerifiedSender(verifiedSenderBrand(msg.From, dkimResult))
 	msg.Subject = decodeMIMEHeader(msg.Subject)
+	msg.Snippet = shortenLegacyReplySnippet(msg.Snippet)
 	msg.To, msg.CC, msg.BCC = jsonDecodeSlice(toJSON), jsonDecodeSlice(ccJSON), jsonDecodeSlice(bccJSON)
 	msg.SentAt, msg.ReceivedAt = parseTime(sent), parseTime(received)
 	msg.IsRead, msg.IsStarred, msg.HasAttachments = intBool(read), intBool(starred), intBool(hasAtt)
@@ -2814,6 +2932,7 @@ func scanMessageFull(row messageSummaryScanner, includeBody bool) (MailMessage, 
 		return msg, err
 	}
 	msg.Subject = decodeMIMEHeader(msg.Subject)
+	msg.Snippet = shortenLegacyReplySnippet(msg.Snippet)
 	msg.To, msg.CC, msg.BCC = jsonDecodeSlice(toJSON), jsonDecodeSlice(ccJSON), jsonDecodeSlice(bccJSON)
 	msg.SentAt, msg.ReceivedAt = parseTime(sent), parseTime(received)
 	msg.IsRead, msg.IsStarred, msg.HasAttachments = intBool(read), intBool(starred), intBool(hasAtt)

@@ -7,12 +7,13 @@ import (
 )
 
 // Give the logger a separate sanitized request, then restore the real query
-// only for the authenticated handler. Codes/state never enter app access logs.
+// only for the authenticated handler. OAuth codes/state and monitoring query
+// parameters never enter app access logs.
 // A reverse proxy's logging policy must be configured separately by operators.
 func backupOAuthSafeLogger(next http.Handler) http.Handler {
 	ordinary := middleware.Logger(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/admin/backups/drive/oauth/callback" {
+		if r.URL.Path != "/api/admin/backups/drive/oauth/callback" && r.URL.Path != "/api/admin/monitoring" {
 			ordinary.ServeHTTP(w, r)
 			return
 		}

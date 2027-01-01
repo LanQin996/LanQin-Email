@@ -633,6 +633,10 @@ func TestMailboxSharingCustomScopeIsReadOnlyAndRevocable(t *testing.T) {
 	if archivedMessage.ID == "" || privateMessage.ID == "" {
 		t.Fatalf("missing test messages: %+v", inbox.Items)
 	}
+	// Equal thread identifiers must not bypass the custom folder share.
+	if _, err := a.db.Exec(`UPDATE messages SET thread_id=?,is_read=0 WHERE id IN (?,?)`, "scoped-thread@example.test", archivedMessage.ID, privateMessage.ID); err != nil {
+		t.Fatal(err)
+	}
 	if code := owner.do("POST", "/api/mail/messages/"+archivedMessage.ID+"/move", map[string]string{"folder": "Archive"}, nil); code != http.StatusOK {
 		t.Fatalf("archive message code=%d", code)
 	}
@@ -709,6 +713,33 @@ func TestMailboxSharingCustomScopeIsReadOnlyAndRevocable(t *testing.T) {
 	}
 	if code := target.do("GET", "/api/mail/messages?mailboxId="+ownerMailbox.ID+"&folder=Archive", nil, &sharedMessages); code != http.StatusOK || len(sharedMessages.Items) != 1 || sharedMessages.Items[0].ID != archivedMessage.ID {
 		t.Fatalf("shared archive code=%d items=%+v", code, sharedMessages.Items)
+	}
+	if sharedMessages.Items[0].ThreadCount != 1 {
+		t.Fatalf("private thread count exposed: %+v", sharedMessages.Items)
+	}
+	for _, path := range []string{
+		"/api/mail/messages/" + archivedMessage.ID + "/thread",
+		"/api/mail/threads?mailboxId=" + ownerMailbox.ID,
+	} {
+		var thread struct {
+			Items []MailMessage `json:"items"`
+		}
+		if code := target.do("GET", path, nil, &thread); code != http.StatusOK || len(thread.Items) != 1 || thread.Items[0].ID != archivedMessage.ID || thread.Items[0].ThreadCount != 1 {
+			t.Fatalf("scoped thread %s code=%d items=%+v", path, code, thread.Items)
+		}
+	}
+	if code := target.do("GET", "/api/mail/messages/"+privateMessage.ID+"/thread", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("private thread anchor exposed code=%d", code)
+	}
+	var thread struct {
+		Items []MailMessage `json:"items"`
+	}
+	if code := owner.do("GET", "/api/mail/messages/"+archivedMessage.ID+"/thread", nil, &thread); code != http.StatusOK || len(thread.Items) != 2 || thread.Items[0].ThreadCount != 2 {
+		t.Fatalf("owner thread code=%d items=%+v", code, thread.Items)
+	}
+	var unread int
+	if err := a.db.QueryRow("SELECT COUNT(*) FROM messages WHERE id IN (?,?) AND is_read=0", archivedMessage.ID, privateMessage.ID).Scan(&unread); err != nil || unread != 2 {
+		t.Fatalf("thread summary unexpectedly marked read: %d err=%v", unread, err)
 	}
 	if code := target.do("GET", "/api/mail/messages?mailboxId="+ownerMailbox.ID+"&folder=Inbox", nil, nil); code != http.StatusNotFound {
 		t.Fatalf("unshared inbox should be hidden, code=%d", code)
@@ -823,6 +854,9 @@ func TestMailboxSharingCustomScopeIsReadOnlyAndRevocable(t *testing.T) {
 		t.Fatalf("expired share should be inaccessible, code=%d", code)
 	}
 	checkMailImage(t, target, archivedPath, imageTestSource, 404)
+	if code := target.do("GET", "/api/mail/messages/"+archivedMessage.ID+"/thread", nil, nil); code != http.StatusNotFound {
+		t.Fatalf("expired shared thread should be inaccessible, code=%d", code)
+	}
 	if code := owner.do("POST", "/api/me/mailbox-shares/"+share.ID, map[string]any{
 		"scope": "custom", "folderIds": []string{archiveFolderID}, "labelIds": []string{}, "includeStarred": false,
 		"allowAttachments": true, "expiresInDays": 7, "version": ownerShares.Items[0].Version,

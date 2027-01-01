@@ -186,6 +186,9 @@ func initializeExternalSchemaOnConn(ctx context.Context, conn *sql.Conn, driver 
 				return err
 			}
 		}
+		if err := ensureMailboxReadIndexes(ctx, conn, driver); err != nil {
+			return err
+		}
 		tables, err = listExternalSchemaTables(ctx, conn, driver)
 		if err != nil {
 			return err
@@ -207,6 +210,9 @@ func initializeExternalSchemaOnConn(ctx context.Context, conn *sql.Conn, driver 
 		if _, err := executor.ExecContext(ctx, statement); err != nil {
 			return fmt.Errorf("external schema: apply v%d statement %d: %w", externalSchemaVersion, i+1, err)
 		}
+	}
+	if err := ensureMailboxReadIndexes(ctx, executor, driver); err != nil {
+		return err
 	}
 	for _, migration := range []struct {
 		version int
