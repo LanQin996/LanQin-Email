@@ -171,6 +171,8 @@ import {
   quotedComposerValue,
   sanitizeComposerHtml,
   stripHtml,
+  blockRemoteMailContent,
+  withoutRemoteContent,
   withPrefix,
   type ComposerValue,
 } from "@/components/mail-content"
@@ -201,6 +203,7 @@ import {
   SidebarProvider,
 } from "@/components/ui/sidebar"
 import { MailHtmlFrame } from "@/components/mail-html-frame"
+import { MailRisk } from "@/components/mail-risk"
 import { MailSenderAvatar } from "@/components/sender-avatar"
 import { AttachmentPreviewScope, MailAttachment } from "@/components/mail-attachment"
 import { useMe } from "@/hooks/use-me"
@@ -899,14 +902,16 @@ export function MailPage() {
   })
   const move = useMutation({
     mutationFn: ({ id, folder }: { id: string; folder: string }) => api.move(id, folder),
-    onSuccess: async () => {
-      setSelectedId(null)
+    onSuccess: async (_, { id }) => {
+      setSelectedId((current) => (current === id ? null : current))
+      qc.removeQueries({ queryKey: ["message", id] })
       await qc.invalidateQueries({ queryKey: ["messages"] })
       await qc.invalidateQueries({ queryKey: ["folders"] })
       await qc.invalidateQueries({ queryKey: ["mail-stats"] })
       await qc.invalidateQueries({ queryKey: ["labels"] })
       toast({ title: "已移动" })
     },
+    onError: () => toast({ title: "移动失败，请稍后重试。", variant: "destructive" }),
   })
   const cancelScheduledSend = useMutation({
     mutationFn: (item: ScheduledSend) => api.cancelScheduledSend(item.id),
@@ -1313,7 +1318,21 @@ export function MailPage() {
     }
   }, [inboxProbe.dataUpdatedAt, isPlainInboxView, publicSettings.data?.mailAutoRefresh])
 
-  const selected = detail.data
+  const viewingSpam =
+    mailView === "external"
+      ? externalFolders.data?.items.some(
+          (item) => item.name === externalFolder && item.role === "Spam"
+        )
+      : mailView === "folder" && folder === "Spam"
+  const selected = detail.data && viewingSpam ? { ...detail.data, spamFolder: true } : detail.data
+  const restoreSpam =
+    selected?.folder === "Spam" &&
+    !selected.externalAccountId &&
+    mailView !== "external" &&
+    canOrganizeSelectedMailbox &&
+    selected.mailboxId === activeMailboxId
+      ? () => move.mutate({ id: selected.id, folder: "Inbox" })
+      : undefined
   const messagePages =
     (mailView === "external" ? externalMessages.data?.pages : messages.data?.pages) || []
   const currentMessagePage = messagePages[messagePageIndex] || messagePages[0]
@@ -2516,6 +2535,7 @@ export function MailPage() {
           </div>
           <ScrollArea className="min-h-0 flex-1">
             <div className="p-6">
+              <MailRisk message={selected} onRestore={restoreSpam} restoring={move.isPending} />
               <HostMessageDetail
                 selected={selected}
                 language={language}
@@ -2635,6 +2655,8 @@ export function MailPage() {
       onToggleSelected={toggleCompactSelect}
       scheduledDraftIds={scheduledDraftIds}
       onCloseReader={() => setSelectedId(null)}
+      restoreSpam={restoreSpam}
+      restoringSpam={move.isPending}
       onStar={(message) => {
         if (mailView !== "external" || externalMessagesStoredLocally)
           star.mutate({ id: message.id, starred: !message.isStarred })
@@ -4522,6 +4544,8 @@ function CompactMailView({
   onPreviousPage,
   onNextPage,
   onCloseReader,
+  restoreSpam,
+  restoringSpam,
   onStar,
   onReply,
   onForward,
@@ -4569,6 +4593,8 @@ function CompactMailView({
   onPreviousPage: () => void
   onNextPage: () => void
   onCloseReader: () => void
+  restoreSpam?: () => void
+  restoringSpam: boolean
   onStar: (message: MailMessage) => void
   onReply: (message: MailMessage) => void
   onForward: (message: MailMessage) => void
@@ -4607,6 +4633,8 @@ function CompactMailView({
         previousMessage={previousMessage}
         nextMessage={nextMessage}
         onBack={onCloseReader}
+        restoreSpam={restoreSpam}
+        restoringSpam={restoringSpam}
         onSelect={onSelect}
         onStar={onStar}
         onReply={onReply}
@@ -4698,6 +4726,8 @@ function CompactMailView({
 }
 
 function CompactMessageDetail({
+  restoreSpam,
+  restoringSpam,
   selected,
   threadMessages,
   loading,
@@ -4730,6 +4760,8 @@ function CompactMessageDetail({
   previousMessage?: MailMessage
   nextMessage?: MailMessage
   onBack: () => void
+  restoreSpam?: () => void
+  restoringSpam: boolean
   onSelect: (id: string | null) => void
   onStar: (message: MailMessage) => void
   onReply: (message: MailMessage) => void
@@ -4981,6 +5013,7 @@ function CompactMessageDetail({
               />
             </div>
             <div className="py-6 sm:py-8">
+              <MailRisk message={selected} onRestore={restoreSpam} restoring={restoringSpam} />
               {threadMessages.length > 1 && (
                 <div className="mb-5 rounded-lg border bg-muted/20 p-3">
                   <div className="mb-2 text-sm font-medium">
@@ -5029,7 +5062,13 @@ function HostMessageDetail({
   canDownloadAttachments: boolean
 }) {
   const { id, messageDetail: Detail } = useFrontTemplate()
-  const body = <TranslatableMailBody message={selected} language={language} />
+  const body = (
+    <TranslatableMailBody
+      key={`${selected.externalAccountId || ""}:${selected.id}`}
+      message={selected}
+      language={language}
+    />
+  )
   const attachments =
     selected.attachments && selected.attachments.length > 0 ? (
       <div className="mt-8 rounded-lg border p-4">
@@ -5070,10 +5109,12 @@ function TranslatableMailBody({ message, language }: { message: MailMessage; lan
   const [truncated, setTruncated] = React.useState(false)
   const { toast } = useToast()
   const targetLanguage = normalizeTranslationLanguage(language)
-  const sourceText = React.useMemo(
-    () => (message.bodyText || stripHtml(message.bodyHtml || message.snippet || "")).trim(),
-    [message.bodyHtml, message.bodyText, message.snippet]
-  )
+  const blockRemote = blockRemoteMailContent(message)
+  const sourceText = React.useMemo(() => {
+    if (message.bodyText) return message.bodyText.trim()
+    const html = message.bodyHtml || message.snippet || ""
+    return stripHtml(blockRemote ? withoutRemoteContent(html) : html).trim()
+  }, [message.bodyHtml, message.bodyText, message.snippet, blockRemote])
   const shouldShow = targetLanguage && shouldOfferMessageTranslation(sourceText, language)
   const translatedMessage = React.useMemo<MailMessage>(
     () => ({ ...message, bodyText: translatedText, bodyHtml: translatedHtml }),
@@ -5154,6 +5195,7 @@ function TranslatableMailBody({ message, language }: { message: MailMessage; lan
         </div>
       )}
       <MailHtmlFrame
+        blockRemote={blockRemote}
         imageEndpoint={
           message.externalAccountId
             ? `/api/mail/external-accounts/${encodeURIComponent(message.externalAccountId)}/messages/${encodeURIComponent(message.id)}/remote-images`
@@ -7992,7 +8034,10 @@ function playIncomingMailSound(ref: React.MutableRefObject<AudioContext | null>)
   }
 }
 function quoteMessage(message: MailMessage) {
-  const body = message.bodyText || htmlComposerValue(message.bodyHtml || message.snippet || "").text
+  const html = message.bodyHtml || message.snippet || ""
+  const body =
+    message.bodyText ||
+    stripHtml(blockRemoteMailContent(message) ? withoutRemoteContent(html) : html)
   const headers = `----- 原始邮件 -----\nFrom: ${senderTitle(message)}\nTo: ${message.to.join(", ")}\nDate: ${formatDateTime(message.receivedAt, "zh-CN")}\nSubject: ${message.subject}`
   return quotedComposerValue(headers, body)
 }

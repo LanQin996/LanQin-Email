@@ -60,6 +60,14 @@ export function escapeHtml(value: string) {
     .replace(/'/g, "&#39;")
 }
 
+export function blockRemoteMailContent(message: {
+  folder: string
+  spamFolder?: boolean
+  spamScore?: number
+}) {
+  return message.folder === "Spam" || !!message.spamFolder || (message.spamScore ?? 0) >= 4
+}
+
 // Parse in a document with no browsing context: even detached <img> nodes in
 // the live document can start requests before the sanitizer sees the URL.
 function prepareMailImages(html: string) {
@@ -96,13 +104,35 @@ function prepareMailImages(html: string) {
   }
 }
 
+// Parse suspicious HTML in a detached, inert document. No resource URL may
+// reach DOMPurify's parser, the translation heuristic or the visible frame.
+export function withoutRemoteContent(html: string) {
+  const doc = document.implementation.createHTMLDocument("")
+  doc.body.innerHTML = html
+  doc.body
+    .querySelectorAll(
+      "style,script,link,meta,base,svg,math,iframe,object,embed,video,audio,source,picture,template,noscript"
+    )
+    .forEach((node) => node.remove())
+  for (const node of Array.from(doc.body.querySelectorAll("*"))) {
+    for (const attr of Array.from(node.attributes)) {
+      if (attr.name === "href" && node.tagName === "A") continue
+      if (!["alt", "title", "dir", "lang", "colspan", "rowspan"].includes(attr.name)) {
+        node.removeAttribute(attr.name)
+      }
+    }
+  }
+  return doc.body.innerHTML
+}
+
 export function buildMailFrameSrcDoc(
   bodyHtml: string,
   bodyText: string,
   language: Language = "zh-CN",
-  sources?: string[]
+  sources?: string[],
+  blockRemote = false
 ) {
-  const prepared = prepareMailImages(bodyHtml)
+  const prepared = prepareMailImages(blockRemote ? withoutRemoteContent(bodyHtml) : bodyHtml)
   sources?.push(...prepared.sources)
   const rawBody = bodyHtml.trim() ? prepared.html : `<pre>${escapeHtml(bodyText || "")}</pre>`
   const sanitized = foldMailQuotes(
@@ -124,7 +154,10 @@ export function buildMailFrameSrcDoc(
     }),
     language
   )
-  if (/<html[\s>]/i.test(sanitized) || /<body[\s>]/i.test(sanitized)) {
+  const policy = blockRemote
+    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'">`
+    : ""
+  if (!blockRemote && (/<html[\s>]/i.test(sanitized) || /<body[\s>]/i.test(sanitized))) {
     const hasHead = /<head[\s>]/i.test(sanitized)
     const withBase = hasHead
       ? sanitized.replace(
@@ -141,6 +174,7 @@ export function buildMailFrameSrcDoc(
 <html>
 <head>
 <meta charset="utf-8">
+${policy}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <base target="_blank">
 ${mailFrameBaseStyle(!bodyHtml.trim())}

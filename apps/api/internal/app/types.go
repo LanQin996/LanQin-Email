@@ -192,6 +192,8 @@ type MailMessage struct {
 	Labels            []MailLabel        `json:"labels,omitempty"`
 	Attachments       []Attachment       `json:"attachments,omitempty"`
 	Authentication    MailAuthentication `json:"authentication"`
+	SpamScore         *float64           `json:"spamScore,omitempty"`
+	SpamFolder        bool               `json:"spamFolder,omitempty"`
 	SendQueueID       string             `json:"sendQueueId,omitempty"`
 	SendQueueStatus   string             `json:"sendQueueStatus,omitempty"`
 	ExternalAccountID string             `json:"externalAccountId,omitempty"`

@@ -31,6 +31,8 @@ smtpd_tls_security_level = may
 smtp_tls_security_level = may
 
 # Rspamd milter: DKIM signing + spam headers.
+# Strip sender-supplied verdicts before the milter, including on fail-open.
+message_drop_headers = bcc, content-length, resent-bcc, return-path, x-lanqin-spam-status, x-spam
 milter_protocol = 6
 milter_default_action = accept
 milter_mail_macros = i {mail_addr} {client_addr} {client_name} {auth_authen}

@@ -81,6 +81,18 @@ export const exactTranslations: Record<string, Translation> = {
   草稿箱: { "zh-TW": "草稿匣", en: "Drafts" },
   归档: { "zh-TW": "封存", en: "Archive" },
   垃圾邮件: { "zh-TW": "垃圾郵件", en: "Spam" },
+  不是垃圾邮件: { "zh-TW": "不是垃圾郵件", en: "Not spam" },
+  高风险邮件: { "zh-TW": "高風險郵件", en: "High-risk message" },
+  可疑邮件: { "zh-TW": "可疑郵件", en: "Suspicious message" },
+  "垃圾邮件评分：{0}": { "zh-TW": "垃圾郵件評分：{0}", en: "Spam score: {0}" },
+  "已阻止远程图片，请谨慎打开链接和附件。": {
+    "zh-TW": "已封鎖遠端圖片，請謹慎開啟連結與附件。",
+    en: "Remote images blocked. Be careful with links and attachments.",
+  },
+  "移动失败，请稍后重试。": {
+    "zh-TW": "移動失敗，請稍後重試。",
+    en: "Could not move the message. Try again later.",
+  },
   回收站: { "zh-TW": "垃圾桶", en: "Trash" },
   全部邮件: { "zh-TW": "全部郵件", en: "All mail" },
   未读邮件: { "zh-TW": "未讀郵件", en: "Unread" },

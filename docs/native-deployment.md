@@ -23,7 +23,7 @@
 apt-get update
 apt-get install -y ca-certificates curl git openssl sqlite3 nginx certbot \
   postfix postfix-sqlite dovecot-core dovecot-imapd dovecot-pop3d \
-  dovecot-lmtpd dovecot-sqlite rspamd dnsutils swaks
+  dovecot-lmtpd dovecot-sieve dovecot-sqlite rspamd dnsutils swaks
 # 配置完成前停止邮件监听，并在云防火墙限制邮件端口。
 systemctl stop postfix dovecot rspamd
 ```
@@ -131,6 +131,7 @@ LANQIN_TLS_CERT_FILE=/etc/lanqin/tls/fullchain.pem
 LANQIN_TLS_KEY_FILE=/etc/lanqin/tls/privkey.pem
 LANQIN_MAILDIR_ROOT=/var/mail/vhosts
 LANQIN_MAILDIR_SCAN_SECONDS=5
+LANQIN_LOCAL_SPAM_HEADERS=false
 LANQIN_NOTIFICATION_SECRET_KEY=REPLACE_WITH_A_RANDOM_PERSISTENT_SECRET
 LANQIN_EXTERNAL_IMAP_ENABLED=false
 ```
@@ -181,6 +182,8 @@ stat -c '%U %G %a %n' /data /data/lanqin.db /data/lanqin.db-wal /data/lanqin.db-
 
 只有 `/readyz` 返回 200 后继续配置邮件服务。数据库文件预期为 `vmail:postfix` 且没有 other 权限；WAL/SHM 可能在进程退出后消失。首次启动会自动迁移表、创建管理员域名、邮箱和 DKIM 材料。若 API 启动失败，用 `journalctl -u lanqin-api -n 100` 定位，不要清空数据库重新尝试。
 
+独立 API 默认不读取本地垃圾评分。完成第 6–8 节的清头、扫描和 LMTP 隔离并验收后，可将 `LANQIN_LOCAL_SPAM_HEADERS` 改为 `true`，执行 `systemctl restart lanqin-api` 启用评分提示。此项不控制自动分箱。历史邮件和 IMAP APPEND 可能带有未经本站扫描的同名头，评分仅供参考。
+
 ## 6. Postfix：25 入站和本机投递
 
 在专用新服务器复制同版本配置；下列命令覆盖目标文件：
@@ -208,10 +211,13 @@ postfix check
 
 **Postfix 不监听 465/587，也不负责 SMTP AUTH**；这些端口由 API 完成认证、发件身份和配额检查后进入队列。Webmail relay 到本机 25 时 `SMTP Require TLS=false`，这是受限的回环连接，不是允许公网客户端明文认证。
 
+启用分箱前，执行 `postconf message_drop_headers milter_default_action`。确认保留原有清理项并包含 `x-lanqin-spam-status`、`x-spam`，使来信自带的判定在调用 milter 前被移除。默认 `milter_default_action = accept`，扫描器故障时仍收信，此时没有本站标记的邮件不会自动分箱。
+
 ## 7. Dovecot：IMAPS、POP3S 和本机 LMTP
 
 ```bash
 install -o root -g root -m 0644 deploy/dovecot/dovecot.conf /etc/dovecot/dovecot.conf
+install -o root -g root -m 0644 deploy/dovecot/lanqin-spam.sieve /etc/dovecot/lanqin-spam.sieve
 LANQIN_DB_DRIVER=sqlite sh deploy/dovecot/configure-db.sh
 policy_nonce=$(openssl rand -hex 32)
 sed -i "s/__LANQIN_AUTH_POLICY_HASH_NONCE__/$policy_nonce/" /etc/dovecot/dovecot.conf
@@ -267,8 +273,15 @@ service lmtp {
 
 删除 `service auth` 中的 `inet_listener postfix-auth` 子块（12345）；Dovecot 默认内部认证服务仍保留，API submission 不使用这个外部 socket。SQL auth-worker 保持 Debian/Dovecot 默认 root 身份以读取 `0600` 配置和数据库，不要改成 `vmail` 或对外暴露认证接口。
 
+保留仓库配置中 `plugin` 的 `sieve = file:/etc/dovecot/lanqin-spam.sieve` 和 `protocol lmtp` 的 `mail_plugins = $mail_plugins sieve`。只允许受信任的本机 Postfix 向回环端口 24 投递；直接连接 LMTP 可绕过清头，不能开放给其他主机或不可信本机进程。已有用户 Sieve 配置的主机需单独评估，不能直接覆盖。
+
+使用 `dovecot-sieve` 提供的编译器生成系统脚本，每次更新脚本后重新编译，确保投递用户可读但不可改写：
+
 ```bash
 doveconf -n
+sievec /etc/dovecot/lanqin-spam.sieve /etc/dovecot/lanqin-spam.svbin
+chown root:root /etc/dovecot/lanqin-spam.svbin
+chmod 0644 /etc/dovecot/lanqin-spam.svbin
 ```
 
 确认没有配置错误、IMAP/POP3 明文监听、公网 LMTP 或 12345 监听。Dovecot 配置覆盖了发行版的顶层文件，原来的 `conf.d` 配置不会自动包含，不应重复追加其中的 SQL/userdb 设置。
@@ -279,13 +292,16 @@ doveconf -n
 install -d -o _rspamd -g _rspamd -m 0750 /var/lib/rspamd/dkim
 install -o root -g root -m 0644 deploy/rspamd/local.d/dkim_signing.conf /etc/rspamd/local.d/dkim_signing.conf
 install -o root -g root -m 0644 deploy/rspamd/local.d/actions.conf /etc/rspamd/local.d/actions.conf
+install -o root -g root -m 0644 deploy/rspamd/local.d/milter_headers.conf /etc/rspamd/local.d/milter_headers.conf
 install -o root -g root -m 0644 deploy/rspamd/local.d/worker-proxy.inc /etc/rspamd/local.d/worker-proxy.inc
 install -o root -g root -m 0755 deploy/rspamd/sync-dkim.sh /usr/local/bin/lanqin-rspamd-sync-dkim
 ```
 
 Debian 12 软件包使用 `_rspamd`；先用 `id _rspamd` 确认。编辑 `/etc/rspamd/local.d/worker-proxy.inc`，将 `bind_socket` 改为 `"127.0.0.1:11332"`。创建 `/etc/rspamd/local.d/worker-normal.inc`，内容为 `bind_socket = "127.0.0.1:11333";`；创建 `/etc/rspamd/local.d/worker-controller.inc`，内容为 `bind_socket = "127.0.0.1:11334";`。这些端口不开放到公网。
 
-创建 `/etc/rspamd/local.d/sign_networks.map`，仅包含两行 `127.0.0.0/8` 和 `::1`，不要复用容器示例中宽泛的私网信任网段。现有 `actions.conf` 以垃圾邮件标记和 DKIM 签名为主，不直接拒收垃圾邮件；需要更严格策略时应独立测试后配置。
+创建 `/etc/rspamd/local.d/sign_networks.map`，仅包含两行 `127.0.0.0/8` 和 `::1`，不要复用容器示例中宽泛的私网信任网段。
+
+`actions.conf` 默认 `add_header = 6`，`milter_headers.conf` 将本站判定写入 `X-LanQin-Spam-Status`。LMTP 的 Sieve 脚本按 `Yes, score=*` 将新邮件投至 `Spam`，不自行计算阈值、不删除邮件。它不处理外部 IMAP 和已经入库的邮件。
 
 创建 `/etc/systemd/system/lanqin-dkim-sync.service`：
 
@@ -451,6 +467,7 @@ RCPT 必须被拒绝（例如 Relay access denied）；不能在同服务器或�
 4. 同域、跨域、地址别名、加号地址、域名收集、配额及附件测试；确认未知地址按设置拒绝或兜底，BCC 目标没有出现在 To/Cc。共享邮箱和外部邮箱另按实际启用功能验证。
 5. 在 Webmail 和 IMAP 分别标记已读、移动、删除，并检查另一端同步；确认 vmail 可以读取两端创建的 Maildir 文件。
 6. 重启主机后重复健康、监听、收发和 DKIM 检查，并验证 ACME 续期 hook。
+7. 从受控外部 SMTP 来源向测试邮箱发送正常和高评分合成样本，确认来信自带的同名判定未被采用、本站判定与日志一致，分别进入收件箱和垃圾箱。本机或认证中继可能跳过标记。用“不是垃圾邮件”恢复后，等待 Maildir 同步，再从 IMAP 和 Webmail 确认邮件仍在收件箱。
 
 常用排查命令为 `journalctl -u lanqin-api -u dovecot -u rspamd -u lanqin-dkim-sync -n 100`、`journalctl --since '10 minutes ago' | grep postfix` 和 `postqueue -p`。根据主机日志配置，Postfix/Dovecot 也可能写入 `/var/log/mail.log`；不要把真实邮件、账号密码、DSN、密钥或完整数据库查询结果复制到公开 Issue。
 
@@ -466,5 +483,7 @@ systemctl stop lanqin-api dovecot rspamd
 ```
 
 确认服务已退出后再做文件系统快照/备份，包括可能尚存的 SQLite WAL/SHM；不能在运行中只复制 `lanqin.db`。不停机的数据库备份需使用 SQLite backup API，并另行协调附件/Maildir 快照。恢复或维护完成后先启动 API，等待 `/readyz`，导出 DKIM，再启动 Rspamd、Dovecot、Postfix、Nginx 和 timer。
+
+首次启用反垃圾分箱时，先暂停入站并在旧配置下排空队列，避免未清头的旧邮件直接交给新 Sieve。先更新并检查 Postfix 清头、Rspamd 标记，再安装 `dovecot-sieve`、部署并编译脚本、启用 LMTP 插件。完成第 10 节验收后再开启 API 评分提示。若仅回退分箱，在暂停投递期间先恢复原 Dovecot 配置并检查、重启 Dovecot，再回退 Rspamd 和 Postfix 配置；关闭 API 评分提示不会停用分箱，也不会移回已分箱邮件。
 
 升级前记录旧提交并备份完整状态，在隔离环境构建和验证新版本；维护窗口安装同版本 API/Web/邮件配置，不运行容器 entrypoint，也不在宿主机运行 `supervisord`。API 启动会自动迁移数据库，**不能假设换回旧二进制即可回滚 schema**。需要退回时恢复配套数据库、Maildir、附件、密钥和配置的快照；明确快照后的新邮件与排队邮件如何保留/重放，避免丢信或重复发送。上线前确认回滚窗口和数据保留方案。

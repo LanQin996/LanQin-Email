@@ -16,12 +16,14 @@ export function MailHtmlFrame({
   bodyHtml,
   bodyText,
   imageEndpoint,
+  blockRemote = false,
   className,
   minHeight = 180,
 }: {
   bodyHtml?: string
   bodyText?: string
   imageEndpoint?: string
+  blockRemote?: boolean
   className?: string
   minHeight?: number
 }) {
@@ -32,9 +34,15 @@ export function MailHtmlFrame({
   const t = (value: string) => translateUiText(value, language)
   const { srcDoc, sources } = React.useMemo(() => {
     const sources: string[] = []
-    const srcDoc = buildMailFrameSrcDoc(bodyHtml || "", bodyText || "", language, sources)
+    const srcDoc = buildMailFrameSrcDoc(
+      bodyHtml || "",
+      bodyText || "",
+      language,
+      sources,
+      blockRemote
+    )
     return { srcDoc, sources }
-  }, [bodyHtml, bodyText, language])
+  }, [bodyHtml, bodyText, language, blockRemote])
   const [imageState, setImageState] = React.useState<"idle" | "loading" | "done" | "failed">("idle")
   const request = React.useRef<AbortController>()
   React.useLayoutEffect(() => {
@@ -51,7 +59,7 @@ export function MailHtmlFrame({
 
   async function loadImages() {
     const doc = iframeRef.current?.contentDocument
-    if (!imageEndpoint || !doc) return
+    if (blockRemote || !imageEndpoint || !doc) return
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
@@ -187,7 +195,7 @@ export function MailHtmlFrame({
 
   return (
     <>
-      {imageEndpoint && sources.length > 0 && imageState !== "done" && (
+      {!blockRemote && imageEndpoint && sources.length > 0 && imageState !== "done" && (
         <div
           data-lanqin-i18n-ignore
           className="flex flex-wrap items-center gap-2 border-b bg-muted/40 p-2 text-xs"

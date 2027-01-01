@@ -94,6 +94,7 @@ RUN apk add --no-cache \
     dovecot-mysql \
     dovecot-pgsql \
     dovecot-lmtpd \
+    dovecot-pigeonhole-plugin \
     rspamd \
     curl \
     && rm -rf /var/cache/apk/*
@@ -119,6 +120,8 @@ COPY deploy/postfix/configure-db.sh /usr/local/bin/lanqin-postfix-configure-db
 COPY deploy/dovecot/dovecot.conf /etc/dovecot/dovecot.conf
 COPY deploy/dovecot/dovecot-sql.conf.ext /etc/dovecot/dovecot-sql.conf.ext
 COPY deploy/dovecot/configure-db.sh /usr/local/bin/lanqin-dovecot-configure-db
+COPY deploy/dovecot/lanqin-spam.sieve /etc/dovecot/lanqin-spam.sieve
+RUN sievec /etc/dovecot/lanqin-spam.sieve
 
 COPY deploy/rspamd/local.d/ /etc/rspamd/local.d/
 COPY deploy/rspamd/sync-dkim.sh /usr/local/bin/lanqin-rspamd-sync-dkim

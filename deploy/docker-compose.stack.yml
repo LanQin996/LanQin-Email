@@ -5,11 +5,13 @@ services:
     environment:
       LANQIN_SMTP_HOST: ${LANQIN_STACK_SMTP_HOST:-postfix}
       LANQIN_SMTP_PORT: ${LANQIN_STACK_SMTP_PORT:-25}
+      LANQIN_LOCAL_SPAM_HEADERS: ${LANQIN_LOCAL_SPAM_HEADERS:-true}
       LANQIN_SUBMISSION_ADDR: ${LANQIN_SUBMISSION_ADDR:-}
       LANQIN_SUBMISSION_TLS_ADDR: ${LANQIN_SUBMISSION_TLS_ADDR:-}
     volumes:
       - ./data:/data
-      - ./mail:/var/mail/vhosts:ro
+      # Webmail moves the original Maildir file on restore; do not update only the index.
+      - ./mail:/var/mail/vhosts
       # 生产环境如需第三方客户端校验证书，请取消下面挂载的注释，并在 .env 配置：
       # LANQIN_TLS_CERT_FILE=/certs/fullchain.pem
       # LANQIN_TLS_KEY_FILE=/certs/privkey.pem

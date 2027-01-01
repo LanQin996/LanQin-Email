@@ -8,9 +8,12 @@
   <!-- Open /scripts/mail-preview.test.html on the Vite dev server. No mailbox needed. -->
   <script type="module">
     import React from "react"
+    import { flushSync } from "react-dom"
     import { createRoot } from "react-dom/client"
     import { MailAttachment } from "../src/components/mail-attachment.tsx"
+    import { blockRemoteMailContent } from "../src/components/mail-content.ts"
     import { MailHtmlFrame } from "../src/components/mail-html-frame.tsx"
+    import { MailRisk } from "../src/components/mail-risk.tsx"
     import lockedUrl from "./fixtures/locked.pdf?url&no-inline"
     import { getInitialLanguage, setStoredLanguage } from "../src/lib/language.tsx"
     import "../src/index.css"
@@ -69,6 +72,83 @@
     }
     let requested = false
     let lockedRequests = 0
+    async function checkMailRisk() {
+      let restores = 0
+      const onRestore = () => restores++
+      const spam = { folder: "Spam", spamScore: 15 }
+      const render = (message, props, marker) =>
+        root.render(
+          React.createElement(
+            React.Fragment,
+            null,
+            React.createElement(MailRisk, { message, ...props }),
+            React.createElement(MailHtmlFrame, {
+              imageEndpoint: "/fixture/images",
+              blockRemote: blockRemoteMailContent(message),
+              bodyHtml: `<p style="background:url(https://tracker.invalid/inline)">${marker}</p>
+                <style>@import "https://tracker.invalid/import"; p{background:url(https://tracker.invalid/css)}</style>
+                <img src="http://tracker.invalid/http"><img src="https://tracker.invalid/https">
+                <img srcset="https://tracker.invalid/srcset 1x, https://tracker.invalid/retina 2x">
+                <picture><source srcset="//tracker.invalid/source"><img src="//tracker.invalid/fallback"></picture>`,
+            })
+          )
+        )
+      const status = () => document.querySelector('[role="status"]')
+      const blocked = (marker) => {
+        const frame = document.querySelector("iframe")
+        const doc = frame?.contentDocument
+        return (
+          doc?.readyState === "complete" &&
+          doc.querySelector("p")?.textContent === marker &&
+          doc.querySelector('meta[http-equiv="Content-Security-Policy"]')
+            ?.content.includes("default-src 'none'") &&
+          !frame.sandbox.contains("allow-scripts") &&
+          !doc.documentElement.outerHTML.includes("tracker.invalid") &&
+          !doc.querySelector("[data-mail-image]") &&
+          [window, frame.contentWindow].every((win) =>
+            win.performance.getEntriesByType("resource").every((entry) => !entry.name.includes("tracker.invalid"))
+          ) &&
+          !requested
+        )
+      }
+      // Install useLanguage's event listeners before dispatching the first change.
+      flushSync(() => render(spam, { onRestore }, "local"))
+      for (const [language, label, score, warning, restore] of [
+        ["zh-CN", "高风险邮件", "垃圾邮件评分：15.00", "已阻止远程图片", "不是垃圾邮件"],
+        ["zh-TW", "高風險郵件", "垃圾郵件評分：15.00", "已封鎖遠端圖片", "不是垃圾郵件"],
+        ["en", "High-risk message", "Spam score: 15.00", "Remote images blocked", "Not spam"],
+      ]) {
+        setStoredLanguage(language)
+        await check("protected spam " + language, () =>
+          blocked("local") &&
+          [label, score, warning].every((part) => status()?.textContent.includes(part)) &&
+          document.querySelectorAll("button").length === 1 &&
+          button(restore) && !button(restore).disabled
+        )
+      }
+      button("Not spam").click()
+      render(spam, { onRestore, restoring: true }, "pending")
+      await check("restore once and disable while pending", () =>
+        blocked("pending") && restores === 1 && button("Not spam")?.disabled
+      )
+      for (const [marker, message, props, label] of [
+        ["read-only", { folder: "Spam" }, {}, "Spam"],
+        ["external", { folder: "Spam", externalAccountId: 7 }, { onRestore }, "Spam"],
+        ["junk", { folder: "Junk", spamFolder: true }, { onRestore }, "Spam"],
+        ["threshold", { folder: "Inbox", spamScore: 4 }, { onRestore }, "Suspicious message"],
+      ]) {
+        render(message, props, marker)
+        await check(marker + " blocked without restore or image buttons", () =>
+          blocked(marker) && status()?.querySelector("strong")?.textContent === label &&
+          !document.querySelector("button")
+        )
+      }
+      const ordinary = { folder: "Inbox", spamScore: 3.99 }
+      root.render(React.createElement(MailRisk, { message: ordinary, onRestore }))
+      await check("ordinary inbox has no risk or restore", () =>
+        !blockRemoteMailContent(ordinary) && !document.querySelector('iframe, button, [role="status"]')
+      )
+    }
     try {
       setStoredLanguage("en")
       window.fetch = async (url, init) => {
@@ -86,6 +166,7 @@
           "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
         ])
       }
+      await checkMailRisk()
       root.render(
         React.createElement(MailHtmlFrame, {
           bodyHtml: '<img src="http://example.invalid/img?a=1&amp;b=2" onerror="alert(1)">',

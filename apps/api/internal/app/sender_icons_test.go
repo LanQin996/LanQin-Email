@@ -174,6 +174,14 @@ func TestSenderIconCache(t *testing.T) {
 		}
 		return imageResponse([]byte(sampleSenderSVG)), nil
 	})
+	junk := msg
+	junk.Folder = "Spam"
+	a.decorateSender(ctx, &junk)
+	junk.Folder, junk.SpamFolder = "External", true
+	a.decorateSender(ctx, &junk)
+	if len(a.senderIcons.queue) != 0 {
+		t.Fatal("spam queued a remote sender icon request")
+	}
 	a.decorateSender(ctx, &msg)
 	a.decorateSender(ctx, &msg)
 	if len(a.senderIcons.queue) != 1 {

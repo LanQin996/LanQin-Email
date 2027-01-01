@@ -275,7 +275,7 @@ func (a *App) maildirScanTargets(ctx context.Context, root string, mailboxes []m
 	for _, mb := range mailboxes {
 		base := filepath.Join(root, mb.Domain, mb.LocalPart, "Maildir")
 		if mb.Unregistered {
-			for _, sub := range []string{"new", "cur"} {
+			for _, sub := range catchAllMaildirDirs {
 				targets = append(targets, maildirScanTarget{Mailbox: mb, Directory: filepath.Clean(filepath.Join(base, sub))})
 			}
 			continue
@@ -393,10 +393,13 @@ func (a *App) syncUnregisteredMaildir(ctx context.Context, mb maildirMailbox) (i
 	return counts.Imported, err
 }
 
+// LMTP may file an unregistered recipient's mail into .Spam as well.
+var catchAllMaildirDirs = []string{"new", "cur", ".Spam/new", ".Spam/cur"}
+
 func (a *App) syncUnregisteredMaildirDetailed(ctx context.Context, mb maildirMailbox, knownFiles map[string]knownMaildirFile, seenFiles map[string]struct{}) (maildirSyncCounts, error) {
 	base := filepath.Join(strings.TrimSpace(a.cfg.MaildirRoot), mb.Domain, mb.LocalPart, "Maildir")
 	counts := maildirSyncCounts{}
-	for _, sub := range []string{"new", "cur"} {
+	for _, sub := range catchAllMaildirDirs {
 		select {
 		case <-ctx.Done():
 			return counts, ctx.Err()
@@ -781,7 +784,7 @@ func maildirFlagsFromPath(path, folderName string) (bool, bool) {
 	if hasFlags {
 		return strings.ContainsRune(flags, 'S'), strings.ContainsRune(flags, 'F')
 	}
-	return !strings.EqualFold(folderName, "Inbox"), false
+	return !strings.EqualFold(folderName, "Inbox") && !strings.EqualFold(folderName, "Spam"), false
 }
 
 func (a *App) attachUnregisteredMaildirRawPathToExisting(ctx context.Context, rawPath, messageID, recipient string) {

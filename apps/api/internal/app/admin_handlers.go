@@ -859,6 +859,7 @@ func (a *App) handleAdminMessage(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "failed to load message owner")
 		return
 	}
+	a.setSpamInfo(r.Context(), msg)
 	a.decorateSender(r.Context(), msg)
 	respondJSON(w, http.StatusOK, msg)
 }

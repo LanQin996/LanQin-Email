@@ -816,6 +816,7 @@ func (a *App) handleMailMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		msg.IsRead = true
 	}
+	a.setSpamInfo(r.Context(), msg)
 	a.decorateSender(r.Context(), msg)
 	respondJSON(w, http.StatusOK, msg)
 }

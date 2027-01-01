@@ -252,6 +252,10 @@ func (a *App) decorateSenders(ctx context.Context, items []MailMessage) {
 			continue
 		}
 		msg.SenderBrand = ""
+		// Keep local icons, but don't contact a sender's domain for junk.
+		if msg.SpamFolder || msg.Folder == "Spam" || (msg.SpamScore != nil && *msg.SpamScore >= 4) {
+			continue
+		}
 		if remaining > 0 && cfg.canFetch(domain) {
 			if icon := a.senderIcons.icon(domain, cfg, a.now()); len(icon) > 0 && len(icon) <= remaining {
 				msg.SenderIcon = icon

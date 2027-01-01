@@ -253,6 +253,8 @@ export type MailMessage = {
   recipientAddress?: string
   folderId: string
   folder: string
+  spamFolder?: boolean
+  spamScore?: number
   messageUid: string
   imapUid: number
   imapModseq: number

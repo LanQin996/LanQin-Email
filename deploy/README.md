@@ -154,6 +154,23 @@ Client Secret 保存在现有 `system_settings` 中，接口和前端只显示�
 - 用户可在个人邮箱管理中接入外部 IMAP 账号；默认关闭，可在后台“系统设置 > 外部 IMAP”开启并配置密钥/OAuth。本地存储模式会同步到 LanQin，远端直连模式每次从远端读取。启用前必须配置外部 IMAP 密码加密密钥，默认不允许连接 localhost / 内网 / link-local IMAP 主机。Gmail / Microsoft 365 / Outlook OAuth2 需要在对应控制台配置回调地址：`/api/external-imap-oauth/gmail/callback` 或 `/api/external-imap-oauth/outlook/callback`。
 - send-as v1 支持本人邮箱、启用的别名转发 source 指向本人邮箱，或数据库表 `send_as_grants` 中显式授权的地址。
 
+## 本地收件反垃圾
+
+自动分箱发生在**新邮件投递时**，不需要额外配置代理。Postfix 在调用 milter 前清除来信自带的 `X-LanQin-Spam-Status` 和 `X-Spam`。Rspamd 按 [actions.conf](rspamd/local.d/actions.conf) 判定（默认 `add_header = 6`），由 [milter_headers.conf](rspamd/local.d/milter_headers.conf) 写入本站结果。Dovecot LMTP 的 [Sieve 脚本](dovecot/lanqin-spam.sieve) 将 `Yes, score=*` 投到 `Spam`，不删除邮件。milter 不可用时 Postfix 默认放行，未标记的邮件不会因此进入垃圾箱。应监控 Rspamd 和投递日志，不能把“收信成功”当作扫描成功。
+
+- **信任边界**：单容器默认只监听 `127.0.0.1:24`；split 镜像通过 `lanqin-split-lmtp.conf` 在容器内监听 `0.0.0.0:24`。不要发布此端口，限制为本站 Postfix 可达。split 的同网容器仍可能直连，不能混入不可信服务。直接向 LMTP 投递会绕过清头和扫描。
+- **风险提示**：本地收件箱中 4 分至不足 6 分的邮件标为可疑，垃圾箱中 15 分及以上标为高风险。查看可疑或垃圾邮件时，不自动加载正文中的远程图片。界面阈值按默认配置设计，实际分箱以 Rspamd 判定为准。
+- **评分开关**：`LANQIN_LOCAL_SPAM_HEADERS` 在单容器和 split 中默认 `true`，独立 API 默认 `false`。它只控制 API 是否读取本地评分用于风险提示；设为 `false` 不会停用 Sieve 或垃圾箱保护。自建链路不满足上述边界时应关闭此项且不要启用该 Sieve 规则。旧邮件或 IMAP APPEND 带入的同名头不能证明经过本站扫描。
+- **适用范围**：不会重扫历史邮件或替外部 IMAP 服务分箱。直接投到垃圾箱的邮件不触发个人收件规则转发或 Telegram 通知；这不拦截 Postfix 地址别名转发。有移动权限的本地邮箱用户可用“不是垃圾邮件”移回收件箱，同步不会按旧评分再次分箱。
+
+### 升级、验收与回滚
+
+1. 记录当前镜像版本和 Compose 配置，备份数据库、附件、Maildir 和密钥。维护窗口暂停新收发，用 `postqueue -p` 在运行 Postfix 的容器内确认队列已排空再重建。默认 Compose 未挂载 `/var/spool/postfix`，重建可能丢失排队邮件；旧队列也不应绕过新版清头直接投给新 Sieve。
+2. 单容器更新整个镜像；split 同步更新 `docker-compose.stack.yml` 和同一版本的 Postfix、Rspamd、Dovecot、API、Web 镜像。**不要先单独升级 Dovecot**。先确认所有入站路径都经过新版 Postfix 清头和 Rspamd 标记，再允许新版 LMTP 接受投递。
+3. split 的 API 挂载由 `./mail:/var/mail/vhosts:ro` 改为读写，恢复和移动需要修改 Maildir 原件。仅挂载专用邮件目录，核对权限和备份；这也扩大了 API 对邮件原件的写权限。若保留只读挂载，不能依赖 Webmail 完成移动或恢复。
+4. 用受控外部 SMTP 来源投递正常和高评分合成样本，核对 Rspamd 判定、IMAP 和 Webmail 文件夹；将误判移回收件箱，等待下一次同步后复查。不要仅用本机或已认证发信测试，Rspamd 默认可跳过这些来源。
+5. 如需回退，暂停入站，先停用新 Sieve 分箱，再回退清头配置；使用配套旧镜像及 Compose 配置（包括 split 原只读挂载）。保留数据卷和队列，核对升级期间的新邮件。已分箱的邮件不会自动移回。
+
 ## 邮件客户端 TLS 证书
 
 Web 站点可以由宿主机 Nginx / 宝塔反代到容器 `80`，但 SMTP/IMAP/POP3 端口不会使用 Web 反代的证书。

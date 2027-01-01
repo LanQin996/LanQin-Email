@@ -100,6 +100,8 @@ import {
   type AdminSection as Section,
 } from "@/components/admin-config"
 import { MailHtmlFrame } from "@/components/mail-html-frame"
+import { MailRisk } from "@/components/mail-risk"
+import { blockRemoteMailContent } from "@/components/mail-content"
 import { MailSenderAvatar } from "@/components/sender-avatar"
 import { MailAttachment } from "@/components/mail-attachment"
 import { useMe } from "@/hooks/use-me"
@@ -3983,8 +3985,10 @@ function AdminMessageDialog({
               <MessageMeta label={uiText("文件夹")} value={folderName(message.folder)} />
               <MessageMeta label={uiText("时间")} value={formatDate(message.receivedAt)} />
             </div>
+            <MailRisk message={message} />
             <div className="overflow-hidden rounded-lg border">
               <MailHtmlFrame
+                blockRemote={blockRemoteMailContent(message)}
                 imageEndpoint={`/api/admin/messages/${encodeURIComponent(message.id)}/remote-images`}
                 bodyHtml={message.bodyHtml}
                 bodyText={message.bodyText || message.snippet}

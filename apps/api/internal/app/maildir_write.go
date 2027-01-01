@@ -207,7 +207,9 @@ func (a *App) moveMessageMaildir(ctx context.Context, messageID, targetFolderID 
 	if state.MailboxID == "" {
 		return nil
 	}
-	state.FolderID = targetFolderID
+	if state.FolderID == targetFolderID {
+		return nil
+	}
 	if state.RawPath == "" {
 		return a.writeMessageToNewMaildirFolder(ctx, messageID, targetFolderID)
 	}
@@ -243,6 +245,12 @@ func (a *App) moveMessageMaildir(ctx context.Context, messageID, targetFolderID 
 	}
 	targetPath := filepath.Join(folderBase, subdir, filepath.Base(state.RawPath))
 	if filepath.Clean(targetPath) != filepath.Clean(state.RawPath) {
+		// A restore must never overwrite an unrelated Inbox file with the same name.
+		if _, err := os.Lstat(targetPath); err == nil {
+			return os.ErrExist
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 		if err := os.Rename(state.RawPath, targetPath); err != nil {
 			return err
 		}

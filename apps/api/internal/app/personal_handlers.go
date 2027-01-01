@@ -912,8 +912,10 @@ func scanBlockedSender(row messageSummaryScanner) (BlockedSender, error) {
 }
 
 func (a *App) applyInboundControls(ctx context.Context, messageID, mailboxID, from, subject string) {
-	var userID string
-	if err := a.db.QueryRowContext(ctx, `SELECT user_id FROM mailboxes WHERE id=?`, mailboxID).Scan(&userID); err != nil {
+	var userID, folder string
+	if err := a.db.QueryRowContext(ctx, `SELECT mb.user_id,f.name FROM messages m
+		JOIN mailboxes mb ON mb.id=m.mailbox_id JOIN folders f ON f.id=m.folder_id AND f.mailbox_id=mb.id
+		WHERE m.id=? AND m.mailbox_id=?`, messageID, mailboxID).Scan(&userID, &folder); err != nil || strings.EqualFold(folder, "Spam") {
 		return
 	}
 	if a.senderBlocked(ctx, userID, mailboxID, from) {
@@ -927,25 +929,42 @@ func (a *App) applyInboundControls(ctx context.Context, messageID, mailboxID, fr
 	rules := []MailRule{}
 	for rows.Next() {
 		rule, err := scanRule(rows)
-		if err == nil {
-			rules = append(rules, rule)
+		if err != nil {
+			rows.Close()
+			return
 		}
+		rules = append(rules, rule)
+	}
+	if rows.Err() != nil {
+		rows.Close()
+		return
 	}
 	rows.Close()
-	msg := ruleMessage{ID: messageID, MailboxID: mailboxID, From: from, Subject: subject}
 	msg, ok := a.ruleMessageByID(ctx, messageID)
 	if !ok {
-		msg = ruleMessage{ID: messageID, MailboxID: mailboxID, From: from, Subject: subject}
+		return
 	}
+	// Plan matching actions before sending anything. A later spam rule must
+	// suppress an earlier forward/Telegram action, respecting stop-processing.
+	var matched []MailRule
+	spam := false
 	for _, rule := range rules {
 		if !ruleMatches(rule, msg) {
 			continue
 		}
-		if err := a.applyRuleActions(ctx, mailboxID, messageID, rule.ID, rule.Actions, true); err != nil {
-			a.log.Warn("failed to apply inbound mail rule", "rule", rule.ID, "message", messageID, "error", err)
+		matched = append(matched, rule)
+		for _, action := range rule.Actions {
+			if action.Type == "move" && ruleTargetFolder(action.Value) == "Spam" {
+				spam = true
+			}
 		}
 		if rule.StopProcessing {
 			break
+		}
+	}
+	for _, rule := range matched {
+		if err := a.applyRuleActions(ctx, mailboxID, messageID, rule.ID, rule.Actions, !spam); err != nil {
+			a.log.Warn("failed to apply inbound mail rule", "rule", rule.ID, "message", messageID, "error", err)
 		}
 	}
 	if a.senderBlocked(ctx, userID, mailboxID, from) {
@@ -968,7 +987,9 @@ func (a *App) moveBlockedMessageToSpam(ctx context.Context, messageID, mailboxID
 	if err != nil {
 		return
 	}
-	_ = a.moveMessageMaildir(ctx, messageID, spamID)
+	if err := a.moveMessageMaildir(ctx, messageID, spamID); err != nil {
+		a.log.Warn("blocked message could not be filed in Spam")
+	}
 }
 
 type ruleMessage struct {

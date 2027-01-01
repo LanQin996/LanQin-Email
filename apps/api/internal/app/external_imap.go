@@ -663,9 +663,9 @@ func (a *App) handleExternalIMAPMessage(w http.ResponseWriter, r *http.Request) 
 	}
 	if account.StorageMode == externalIMAPStorageLocal {
 		messageID := chi.URLParam(r, "remoteId")
-		var mappedID string
-		if err := a.db.QueryRowContext(r.Context(), `SELECT em.local_message_id FROM external_imap_messages em JOIN messages m ON m.id=em.local_message_id
-			WHERE em.account_id=? AND em.local_message_id=? AND m.mailbox_id=? LIMIT 1`, account.ID, messageID, account.MailboxID).Scan(&mappedID); err != nil {
+		var mappedID, remoteFolder string
+		if err := a.db.QueryRowContext(r.Context(), `SELECT em.local_message_id,em.remote_folder FROM external_imap_messages em JOIN messages m ON m.id=em.local_message_id
+			WHERE em.account_id=? AND em.local_message_id=? AND m.mailbox_id=? LIMIT 1`, account.ID, messageID, account.MailboxID).Scan(&mappedID, &remoteFolder); err != nil {
 			respondError(w, http.StatusNotFound, "message not found")
 			return
 		}
@@ -675,6 +675,7 @@ func (a *App) handleExternalIMAPMessage(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		msg.ExternalAccountID = account.ID
+		msg.SpamFolder = isJunkFolder(remoteFolder) || msg.Folder == "Spam"
 		if len(msg.Attachments) == 0 {
 			var rawPath string
 			if err := a.db.QueryRowContext(r.Context(), `SELECT raw_path FROM messages WHERE id=? AND mailbox_id=?`, mappedID, account.MailboxID).Scan(&rawPath); err == nil {
@@ -705,6 +706,7 @@ func (a *App) handleExternalIMAPMessage(w http.ResponseWriter, r *http.Request) 
 	}
 	stored, attachments, err := a.parseMaildirMessage(raw, account.Username)
 	msg := externalRemoteMessageToMailMessage(account, remote, true)
+	msg.SpamFolder = isJunkFolder(folder)
 	if err == nil {
 		if msg.Subject == stored.Subject && msg.FromName == stored.FromName {
 			msg.setVerifiedSender(a.verifySenderBrand(r.Context(), raw, msg.From))
@@ -1548,7 +1550,7 @@ func normalizeExternalIMAPFolderName(name string) string {
 		return "Drafts"
 	case "archive", "archives":
 		return "Archive"
-	case "spam", "junk", "junk email":
+	case "spam", "junk", "junk email", "junk e-mail", "[gmail]/spam", "垃圾邮件", "垃圾郵件", "垃圾郵件匣":
 		return "Spam"
 	case "trash", "deleted", "deleted items":
 		return "Trash"
@@ -1868,6 +1870,11 @@ func (c *goExternalIMAPClient) ListFolders(ctx context.Context) ([]externalIMAPR
 			continue
 		}
 		f := externalIMAPRemoteFolder{Name: item.Mailbox, Role: normalizeExternalIMAPFolderName(item.Mailbox)}
+		for _, attr := range item.Attrs {
+			if strings.EqualFold(string(attr), `\Junk`) {
+				f.Role = "Spam"
+			}
+		}
 		if item.Status != nil {
 			if item.Status.NumMessages != nil {
 				f.TotalCount = int(*item.Status.NumMessages)
