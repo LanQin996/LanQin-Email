@@ -531,22 +531,49 @@ func (a *App) mailboxShareCanReadLabel(ctx context.Context, access *mailboxReadA
 	return count > 0
 }
 
+// mailboxShareMessagePredicate is shared by individual reads and conversation
+// queries so counts, representatives and members cannot reveal out-of-scope mail.
+// alias is an internal SQL alias, never a request value.
+func mailboxShareMessagePredicate(access *mailboxReadAccess, alias string) (string, []any) {
+	if access == nil {
+		return "1=0", nil
+	}
+	if access.Owner || access.Scope == "all" {
+		return "1=1", nil
+	}
+	return sqlSharePredicate(alias), []any{access.ShareID, access.ShareID, boolInt(access.IncludeStarred)}
+}
+
+const sharePredicateForMessage = `(EXISTS (SELECT 1 FROM mailbox_share_folders msf WHERE msf.share_id=? AND msf.folder_id=m.folder_id)
+		OR EXISTS (SELECT 1 FROM message_labels ml JOIN mailbox_share_labels msl ON msl.label_id=ml.label_id WHERE ml.message_id=m.id AND msl.share_id=?)
+		OR (?=1 AND m.is_starred=1))`
+
+func sqlSharePredicate(alias string) string {
+	if alias == "m" {
+		return sharePredicateForMessage
+	}
+	return `(EXISTS (SELECT 1 FROM mailbox_share_folders msf WHERE msf.share_id=? AND msf.folder_id=` + alias + `.folder_id)
+		OR EXISTS (SELECT 1 FROM message_labels ml JOIN mailbox_share_labels msl ON msl.label_id=ml.label_id WHERE ml.message_id=` + alias + `.id AND msl.share_id=?)
+		OR (?=1 AND ` + alias + `.is_starred=1))`
+}
+
+const readMessageCustom = `SELECT COUNT(1) FROM messages m WHERE m.id=? AND m.mailbox_id=? AND (EXISTS (SELECT 1 FROM mailbox_share_folders msf WHERE msf.share_id=? AND msf.folder_id=m.folder_id)
+		OR EXISTS (SELECT 1 FROM message_labels ml JOIN mailbox_share_labels msl ON msl.label_id=ml.label_id WHERE ml.message_id=m.id AND msl.share_id=?)
+		OR (?=1 AND m.is_starred=1))`
+
 func (a *App) mailboxShareCanReadMessage(ctx context.Context, access *mailboxReadAccess, messageID string) bool {
 	if access == nil {
 		return false
 	}
+	const readMessageBase = `SELECT COUNT(1) FROM messages m WHERE m.id=? AND m.mailbox_id=?`
+	var row *sql.Row
 	if access.Owner || access.Scope == "all" {
-		var count int
-		_ = a.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM messages WHERE id=? AND mailbox_id=?`, messageID, access.Mailbox.ID).Scan(&count)
-		return count > 0
+		row = a.db.QueryRowContext(ctx, readMessageBase, messageID, access.Mailbox.ID)
+	} else {
+		row = a.db.QueryRowContext(ctx, readMessageCustom, messageID, access.Mailbox.ID, access.ShareID, access.ShareID, boolInt(access.IncludeStarred))
 	}
 	var count int
-	_ = a.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM messages m
-		WHERE m.id=? AND m.mailbox_id=? AND (
-			EXISTS (SELECT 1 FROM mailbox_share_folders msf WHERE msf.share_id=? AND msf.folder_id=m.folder_id)
-			OR EXISTS (SELECT 1 FROM message_labels ml JOIN mailbox_share_labels msl ON msl.label_id=ml.label_id WHERE ml.message_id=m.id AND msl.share_id=?)
-			OR (?=1 AND m.is_starred=1)
-		)`, messageID, access.Mailbox.ID, access.ShareID, access.ShareID, access.IncludeStarred).Scan(&count)
+	_ = row.Scan(&count)
 	return count > 0
 }
 

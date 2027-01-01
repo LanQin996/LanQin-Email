@@ -28,13 +28,14 @@ func TestExternalDatabaseContract(t *testing.T) {
 			}
 			dataDir := t.TempDir()
 			cfg := Config{
-				CookieName:      "lanqin_test",
-				SessionTTLHours: 24,
-				DBDriver:        tt.driver,
-				DBDSN:           dsn,
-				DataDir:         dataDir,
-				AdminEmail:      "admin@contract.test",
-				AdminPassword:   "ContractPassword123!",
+				MonitoringEnabled: true,
+				CookieName:        "lanqin_test",
+				SessionTTLHours:   24,
+				DBDriver:          tt.driver,
+				DBDSN:             dsn,
+				DataDir:           dataDir,
+				AdminEmail:        "admin@contract.test",
+				AdminPassword:     "ContractPassword123!",
 			}
 
 			a, err := New(cfg, slog.New(slog.NewTextHandler(os.Stderr, nil)))
@@ -54,6 +55,8 @@ func TestExternalDatabaseContract(t *testing.T) {
 			t.Run("remote theme switch", func(t *testing.T) { assertThemeRemoteContract(t, a) })
 			t.Run("site appearance branding", func(t *testing.T) { assertSiteBrandingDatabaseContract(t, a) })
 			t.Run("sender icons", func(t *testing.T) { assertSenderIconContract(t, a) })
+			t.Run("static system settings", func(t *testing.T) { assertStaticSystemSettingSQL(t, a) })
+			t.Run("static Maildir scope plans", func(t *testing.T) { assertMaildirScopePlans(t, a) })
 			t.Run("spam inventory", func(t *testing.T) { assertSpamInventory(t, a) })
 			t.Run("encrypted backup destinations", func(t *testing.T) {
 				assertBackupDestinationDatabaseContract(t, a)

@@ -24,6 +24,7 @@ import (
 )
 
 type App struct {
+	monitor                        *resourceMonitor
 	collectionMu                   sync.Mutex
 	spamPolicyMu                   sync.Mutex
 	cfg                            Config
@@ -46,6 +47,8 @@ type App struct {
 	mailImageTransport             http.RoundTripper
 	mailImageLimit                 mailImageLimiter
 	senderIcons                    senderIconService
+	senderBrandBackfillMu          sync.Mutex
+	senderBrandBackfillPriority    chan string
 	linuxDoOAuth                   linuxDoOAuthClient
 	telegramAPIBaseURL             string
 	messageSearchFTS               bool
@@ -88,12 +91,16 @@ func New(cfg Config, logger *slog.Logger) (*App, error) {
 		return nil, fmt.Errorf("create data dir: %w", err)
 	}
 
-	db, err := openDatabase(context.Background(), cfg)
+	var monitor *resourceMonitor
+	if cfg.MonitoringEnabled {
+		monitor = newResourceMonitor()
+	}
+	db, err := openDatabaseMonitored(context.Background(), cfg, monitor)
 	if err != nil {
 		return nil, err
 	}
 
-	a := &App{cfg: cfg, siteTitleFallback: cfg.SiteTitle, db: db, log: logger, now: time.Now, policy: NewHTMLPolicy(), health: &appHealthState{}, maildirHealth: newMaildirSyncHealthTracker(), telegramAPIBaseURL: defaultTelegramAPIBaseURL, workerID: newID("worker")}
+	a := &App{monitor: monitor, cfg: cfg, siteTitleFallback: cfg.SiteTitle, db: db, log: logger, now: time.Now, policy: NewHTMLPolicy(), health: &appHealthState{}, maildirHealth: newMaildirSyncHealthTracker(), telegramAPIBaseURL: defaultTelegramAPIBaseURL, workerID: newID("worker")}
 	a.externalIMAP = a
 	a.mailImageTransport = newMailImageTransport()
 	a.backupWake = make(chan struct{}, 1)
@@ -138,6 +145,13 @@ func New(cfg Config, logger *slog.Logger) (*App, error) {
 	workerCtx, cancel := context.WithCancel(context.Background())
 	a.workerCancel = cancel
 	a.senderIcons.init(cfg.DataDir)
+	if a.monitor != nil {
+		a.monitor.dataDir = a.cfg.DataDir
+		a.monitor.configure(a.cfg)
+		a.startWorker(func() { a.resourceMonitorWorker(workerCtx) })
+	}
+	a.senderBrandBackfillPriority = make(chan string, senderBrandBackfillPriorityLimit)
+	a.startWorker(func() { a.senderBrandBackfillWorker(workerCtx) })
 	a.startWorker(func() { a.senderIconWorker(workerCtx) })
 	a.startWorker(func() { a.scheduledSendWorker(workerCtx) })
 	if strings.TrimSpace(a.cfg.MaildirRoot) != "" {
@@ -885,6 +899,10 @@ func (a *App) migrate(ctx context.Context) error {
 		return err
 	}
 	if err := a.migrateMessageThreads(ctx); err != nil {
+		return err
+	}
+	// Wait until the thread column exists on legacy SQLite databases.
+	if err := ensureMailboxReadIndexes(ctx, a.db, databaseDriverSQLite); err != nil {
 		return err
 	}
 	if err := a.migrateIMAPMetadata(ctx); err != nil {

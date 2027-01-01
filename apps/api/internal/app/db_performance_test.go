@@ -94,26 +94,9 @@ func TestPerformanceIndexesCoverHotMailboxQueries(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			rows, err := a.db.Query(`EXPLAIN QUERY PLAN `+tt.query, tt.args...)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer rows.Close()
-
-			var plans []string
-			for rows.Next() {
-				var id, parent, unused int
-				var detail string
-				if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-					t.Fatal(err)
-				}
-				plans = append(plans, detail)
-			}
-			if err := rows.Err(); err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(strings.Join(plans, "\n"), tt.indexName) {
-				t.Fatalf("query plan does not use %s: %v", tt.indexName, plans)
+			plan := sqliteQueryPlan(t, a, tt.query, tt.args...)
+			if !strings.Contains(plan, tt.indexName) {
+				t.Fatalf("query plan does not use %s: %s", tt.indexName, plan)
 			}
 		})
 	}
@@ -167,4 +150,26 @@ func apiTokenLastUsedAt(t *testing.T, a *App, tokenID string) string {
 		t.Fatal(err)
 	}
 	return value
+}
+
+func sqliteQueryPlan(t *testing.T, a *App, query string, args ...any) string {
+	t.Helper()
+	rows, err := a.db.Query("EXPLAIN QUERY PLAN "+query, args...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plans []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plans = append(plans, detail)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(plans, "\n")
 }

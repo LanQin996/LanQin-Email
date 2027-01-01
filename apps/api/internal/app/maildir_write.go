@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
+	netmail "net/mail"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,6 +29,7 @@ func (a *App) writeStoredMessageToMaildir(ctx context.Context, messageID string,
 		Text:        msg.BodyText,
 		HTML:        msg.BodyHTML,
 		MessageID:   msg.MessageID,
+		InReplyTo:   msg.InReplyTo,
 		Date:        messageDate(msg),
 		Attachments: attachments,
 	})
@@ -39,7 +42,7 @@ func (a *App) writeStoredMessageToMaildir(ctx context.Context, messageID string,
 	return a.writeRawMessageToMaildir(ctx, messageID, raw, false)
 }
 
-func (a *App) rewriteMessageMaildir(ctx context.Context, messageID string) error {
+func (a *App) rewriteMessageMaildir(ctx context.Context, messageID string, replyOverride ...string) error {
 	if strings.TrimSpace(a.cfg.MaildirRoot) == "" {
 		return nil
 	}
@@ -51,6 +54,10 @@ func (a *App) rewriteMessageMaildir(ctx context.Context, messageID string) error
 	if err != nil {
 		return err
 	}
+	replyID := a.maildirReplyMessageID(msg.RawPath)
+	if len(replyOverride) != 0 {
+		replyID = safeReplyMessageID(replyOverride[0])
+	}
 	raw, err := BuildMIME(MIMEMessage{
 		From:        msg.From,
 		FromName:    msg.FromName,
@@ -61,6 +68,7 @@ func (a *App) rewriteMessageMaildir(ctx context.Context, messageID string) error
 		Text:        msg.BodyText,
 		HTML:        msg.BodyHTML,
 		MessageID:   msg.MessageID,
+		InReplyTo:   replyID,
 		Date:        messageDate(msg),
 		Attachments: attachments,
 	})
@@ -68,6 +76,35 @@ func (a *App) rewriteMessageMaildir(ctx context.Context, messageID string) error
 		return err
 	}
 	return a.writeRawMessageToMaildir(ctx, messageID, raw, true)
+}
+
+// Read only the bounded header of an authorized stored draft. The raw MIME
+// remains the source of reply metadata without changing backup DB schemas.
+func (a *App) draftReplyMessageID(ctx context.Context, id string) string {
+	var rawPath string
+	if err := a.db.QueryRowContext(ctx, `SELECT raw_path FROM messages WHERE id=?`, id).Scan(&rawPath); err != nil {
+		return ""
+	}
+	return a.maildirReplyMessageID(rawPath)
+}
+
+func (a *App) maildirReplyMessageID(rawPath string) string {
+	if strings.TrimSpace(rawPath) == "" || strings.TrimSpace(a.cfg.MaildirRoot) == "" {
+		return ""
+	}
+	if ok, err := a.pathIsUnderMaildirRoot(rawPath); err != nil || !ok {
+		return ""
+	}
+	file, err := os.Open(rawPath)
+	if err != nil {
+		return ""
+	}
+	defer file.Close()
+	msg, err := netmail.ReadMessage(io.LimitReader(file, 64<<10))
+	if err != nil {
+		return ""
+	}
+	return safeReplyMessageID(msg.Header.Get("In-Reply-To"))
 }
 
 func (a *App) writeRawMessageToMaildir(ctx context.Context, messageID string, raw []byte, replace bool) error {
@@ -291,6 +328,7 @@ func (a *App) writeMessageToNewMaildirFolder(ctx context.Context, messageID, fol
 		Text:        msg.BodyText,
 		HTML:        msg.BodyHTML,
 		MessageID:   msg.MessageID,
+		InReplyTo:   a.maildirReplyMessageID(msg.RawPath),
 		Date:        messageDate(msg),
 		Attachments: attachments,
 	})

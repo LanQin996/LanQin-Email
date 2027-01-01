@@ -285,6 +285,7 @@ func (a *App) handleUpdateSystemSettings(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	a.cfg = next
+	a.monitor.configure(next)
 	respondJSON(w, http.StatusOK, a.systemSettingsSnapshot(r.Context()))
 }
 
