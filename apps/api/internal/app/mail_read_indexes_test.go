@@ -88,24 +88,7 @@ func TestMailboxReadIndexUpgradeAndPerformance(t *testing.T) {
 	}
 	plan := func() string {
 		t.Helper()
-		rows, err := a.db.Query(`EXPLAIN QUERY PLAN SELECT m.id,(SELECT COUNT(*) FROM messages mt WHERE mt.mailbox_id=m.mailbox_id AND mt.thread_id=m.thread_id) FROM messages m WHERE m.mailbox_id=? AND m.folder_id=? AND NOT EXISTS (SELECT 1 FROM external_imap_messages em WHERE em.local_message_id=m.id) ORDER BY m.received_at DESC,m.id DESC LIMIT 31`, mailbox.ID, folder)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		var plans []string
-		for rows.Next() {
-			var id, parent, unused int
-			var detail string
-			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
-				t.Fatal(err)
-			}
-			plans = append(plans, detail)
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		return strings.Join(plans, "\n")
+		return sqliteQueryPlan(t, a, `SELECT m.id,(SELECT COUNT(*) FROM messages mt WHERE mt.mailbox_id=m.mailbox_id AND mt.thread_id=m.thread_id) FROM messages m WHERE m.mailbox_id=? AND m.folder_id=? AND NOT EXISTS (SELECT 1 FROM external_imap_messages em WHERE em.local_message_id=m.id) ORDER BY m.received_at DESC,m.id DESC LIMIT 31`, mailbox.ID, folder)
 	}
 	t.Logf("prior query plan:\n%s", plan())
 	previous, slow := read()
