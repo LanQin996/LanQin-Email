@@ -1328,17 +1328,23 @@ func (a *App) handleSaveDraft(w http.ResponseWriter, r *http.Request) {
 	size := int64(len(compose.Text) + len(compose.HTML))
 	hasAttachments := existing.HasAttachments
 	if req.Attachments != nil {
+		// The limit check has already decoded bounded attachments. Reuse those
+		// bytes for size accounting and storage, validating unlimited inputs
+		// before removing any previous draft files.
+		for i := range *req.Attachments {
+			decoded, err := (*req.Attachments)[i].contentBytes()
+			if err != nil {
+				badRequest(w, errInvalidMIME)
+				return
+			}
+			size += int64(len(decoded))
+		}
 		a.deleteMessageFiles(r.Context(), draftID)
 		if _, err := a.db.ExecContext(r.Context(), `DELETE FROM attachments WHERE message_id=?`, draftID); err != nil {
 			respondError(w, http.StatusInternalServerError, "failed to replace draft attachments")
 			return
 		}
 		hasAttachments = len(*req.Attachments) > 0
-		for _, att := range *req.Attachments {
-			if decoded, err := base64.StdEncoding.DecodeString(att.ContentBase64); err == nil {
-				size += int64(len(decoded))
-			}
-		}
 	} else {
 		var attachmentBytes int64
 		_ = a.db.QueryRowContext(r.Context(), `SELECT COALESCE(SUM(size_bytes),0) FROM attachments WHERE message_id=?`, draftID).Scan(&attachmentBytes)

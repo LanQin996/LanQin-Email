@@ -12,6 +12,13 @@ import {
   useLanguage,
 } from "@/lib/language"
 import { errorMessage } from "@/lib/ui-errors"
+import {
+  ComposeDraftSession,
+  trackDraftWrite,
+  waitForDraftWrite,
+  type ComposeFields,
+  type ComposeSnapshot,
+} from "@/lib/compose-attachments"
 import { LanguageSelector } from "@/components/language-selector"
 
 import * as React from "react"
@@ -109,7 +116,6 @@ import {
   MailLabel,
   MailMessage,
   SendPayload,
-  DraftPayload,
   ScheduledSend,
   SendQueueItem,
   SendQueueAuditEvent,
@@ -1579,6 +1585,7 @@ export function MailPage() {
       return
     }
     try {
+      await waitForDraftWrite(message.id)
       const detail = await api.message(message.id, { markRead: false })
       openCompose({
         key: `draft-${detail.id}-${Date.now()}`,
@@ -6037,8 +6044,8 @@ function ComposeDialog({
   const { toast } = useToast()
   const qc = useQueryClient()
   const [files, setFiles] = React.useState<File[]>([])
-  const [draftAttachments, setDraftAttachments] = React.useState<SendPayload["attachments"]>([])
   const [attachmentsTouched, setAttachmentsTouched] = React.useState(false)
+  const [attachmentRevision, setAttachmentRevision] = React.useState(0)
   const [draftId, setDraftId] = React.useState(draft?.id || "")
   const [toValue, setToValue] = React.useState(draft?.to || "")
   const [ccValue, setCcValue] = React.useState(draft?.cc || "")
@@ -6051,7 +6058,10 @@ function ComposeDialog({
   const [scheduleDialogOpen, setScheduleDialogOpen] = React.useState(false)
   const [sendIntent, setSendIntent] = React.useState<ComposeSendIntent | null>(null)
   const sendStartedRef = React.useRef(false)
-  const lastSavedPayloadRef = React.useRef("")
+  const sessionRef = React.useRef<ComposeDraftSession | null>(null)
+  const sessionSequence = React.useRef(0)
+  const [saveRevision, setSaveRevision] = React.useState(0)
+  const [preparing, setPreparing] = React.useState(false)
   const [showCc, setShowCc] = React.useState(Boolean(draft?.cc))
   const [showBcc, setShowBcc] = React.useState(Boolean(draft?.bcc))
   const [sendSeparately, setSendSeparately] = React.useState(false)
@@ -6067,10 +6077,16 @@ function ComposeDialog({
   const [body, setBody] = React.useState<ComposerValue>(() =>
     draft?.html !== undefined ? htmlComposerValue(draft.html) : plainTextComposerValue(composerText)
   )
+  // A late default-signature fetch must not reset a composer that already
+  // contains files or recipient/body edits. The editor handles default changes.
+  const composerTextRef = React.useRef(composerText)
+  React.useLayoutEffect(() => {
+    composerTextRef.current = composerText
+  }, [composerText])
   const activeMailboxId = draft?.mailboxId || mailbox?.id || ""
   const maxAttachmentBytes = attachmentLimitBytes(limits)
   const maxAttachmentText = maxAttachmentBytes > 0 ? formatBytes(maxAttachmentBytes) : "不限"
-  const composePayload = React.useMemo<DraftPayload>(
+  const composePayload = React.useMemo<ComposeFields>(
     () => ({
       mailboxId: activeMailboxId,
       to: splitEmails(toValue),
@@ -6079,21 +6095,21 @@ function ComposeDialog({
       subject: subjectValue,
       text: body.text,
       html: body.html || plainTextToHtml(body.text),
-      ...(attachmentsTouched ? { attachments: draftAttachments } : {}),
     }),
-    [
-      activeMailboxId,
-      toValue,
-      showCc,
-      ccValue,
-      showBcc,
-      bccValue,
-      subjectValue,
-      body,
-      attachmentsTouched,
-      draftAttachments,
-    ]
+    [activeMailboxId, toValue, showCc, ccValue, showBcc, bccValue, subjectValue, body]
   )
+  // Never compare a JSON string containing complete attachment bodies. File
+  // identity tracks the attachment version independently of the small fields.
+  const fieldsKey = React.useMemo(() => JSON.stringify(composePayload), [composePayload])
+  const snapshot = React.useMemo<ComposeSnapshot>(
+    () => ({ fields: composePayload, fieldsKey, files, attachmentsTouched, attachmentRevision }),
+    [composePayload, fieldsKey, files, attachmentsTouched, attachmentRevision]
+  )
+  const snapshotRef = React.useRef(snapshot)
+  React.useLayoutEffect(() => {
+    snapshotRef.current = snapshot
+    sessionRef.current?.attachments.retain(snapshot.files)
+  }, [snapshot])
   const hasDraftContent =
     open &&
     !!activeMailboxId &&
@@ -6101,18 +6117,31 @@ function ComposeDialog({
       ccValue.trim() ||
       bccValue.trim() ||
       subjectValue.trim() ||
-      body.text.trim() ||
-      body.html.trim())
+      (signatureText &&
+      draft?.html === undefined &&
+      draft?.text === undefined &&
+      body.text.trim() === composerText.trim()
+        ? ""
+        : body.text.trim() || body.html.trim()) ||
+      files.length > 0 ||
+      draftId)
   const send = useMutation({
-    mutationFn: async (payloads: SendPayload[]) => {
+    gcTime: 0,
+    mutationFn: async ({
+      payloads,
+    }: {
+      payloads: SendPayload[]
+      draftId: string
+      sessionId: number
+    }) => {
       const sent: MailMessage[] = []
       for (const payload of payloads) sent.push(await api.send(payload))
       return sent
     },
-    onSuccess: async (_, payloads) => {
-      if (draftId) {
+    onSuccess: async (_, { payloads, draftId: sentDraftId, sessionId }) => {
+      if (sentDraftId) {
         try {
-          await api.deleteDraft(draftId)
+          await api.deleteDraft(sentDraftId)
         } catch {
           // The draft may already have been removed by another client.
         }
@@ -6121,41 +6150,77 @@ function ComposeDialog({
         title:
           payloads.length > 1 ? uiMessage("已分别发送 {0} 封邮件", [payloads.length]) : "发送成功",
       })
-      setFiles([])
-      setDraftId("")
-      onSent()
+      if (sessionRef.current?.id === sessionId) {
+        setFiles([])
+        setDraftId("")
+        onSent()
+      } else {
+        void qc.invalidateQueries({ queryKey: ["messages"] })
+        void qc.invalidateQueries({ queryKey: ["folders"] })
+        void qc.invalidateQueries({ queryKey: ["mail-stats"] })
+      }
     },
-    onError: (e) => toast({ title: "发送失败", description: errorMessage(e) }),
+    onError: (e, { sessionId }) => {
+      if (sessionRef.current?.id === sessionId) {
+        sendStartedRef.current = false
+        setSaveRevision((revision) => revision + 1)
+      }
+      toast({ title: "发送失败", description: errorMessage(e) })
+    },
   })
   const scheduleSend = useMutation({
-    mutationFn: (payload: SendPayload & { draftId?: string; sendAt: string }) =>
-      api.scheduleSend(payload),
-    onSuccess: (scheduled) => {
-      sendStartedRef.current = true
+    gcTime: 0,
+    mutationFn: ({
+      payload,
+    }: {
+      payload: SendPayload & { draftId?: string; sendAt: string }
+      sessionId: number
+    }) => api.scheduleSend(payload),
+    onSuccess: (scheduled, { sessionId }) => {
       toast({ title: uiMessage("已定时发送 {0}", [{ date: scheduled.sendAt }]) })
-      setScheduleDialogOpen(false)
-      setFiles([])
       void Promise.all([
         qc.invalidateQueries({ queryKey: ["messages"] }),
         qc.invalidateQueries({ queryKey: ["folders"] }),
         qc.invalidateQueries({ queryKey: ["mail-stats"] }),
         qc.invalidateQueries({ queryKey: ["scheduled-sends"] }),
       ])
-      onSent()
+      if (sessionRef.current?.id === sessionId) {
+        sendStartedRef.current = true
+        setScheduleDialogOpen(false)
+        setFiles([])
+        onSent()
+      }
     },
-    onError: (e) => toast({ title: "定时发送失败", description: errorMessage(e) }),
+    onError: (e, { sessionId }) => {
+      if (sessionRef.current?.id === sessionId) {
+        sendStartedRef.current = false
+        setSaveRevision((revision) => revision + 1)
+      }
+      toast({ title: "定时发送失败", description: errorMessage(e) })
+    },
   })
 
+  const resetSend = send.reset
+  const resetScheduleSend = scheduleSend.reset
   React.useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setFiles([])
+      setSendIntent(null)
+      setScheduleDialogOpen(false)
+      setPreparing(false)
+      resetSend()
+      resetScheduleSend()
+      return
+    }
     sendStartedRef.current = false
     const nextShowCc = Boolean(draft?.cc)
     const nextShowBcc = Boolean(draft?.bcc)
     const nextBody =
       draft?.html !== undefined
         ? htmlComposerValue(draft.html)
-        : plainTextComposerValue(composerText)
-    lastSavedPayloadRef.current = JSON.stringify({
+        : plainTextComposerValue(composerTextRef.current)
+    const initialFiles = draft?.files || []
+    const initialKey = JSON.stringify({
       mailboxId: draft?.mailboxId || mailbox?.id || "",
       to: splitEmails(draft?.to || ""),
       cc: nextShowCc ? splitEmails(draft?.cc || "") : [],
@@ -6163,8 +6228,17 @@ function ComposeDialog({
       subject: draft?.subject || "",
       text: nextBody.text,
       html: nextBody.html || plainTextToHtml(nextBody.text),
-      draftId: draft?.id || "",
     })
+    const session = new ComposeDraftSession(
+      ++sessionSequence.current,
+      draft?.id || "",
+      initialKey,
+      draft?.id ? 0 : -1
+    )
+    sessionRef.current = session
+    setPreparing(false)
+    setSendIntent(null)
+    setScheduleDialogOpen(false)
     setDraftId(draft?.id || "")
     setToValue(draft?.to || "")
     setCcValue(draft?.cc || "")
@@ -6176,9 +6250,13 @@ function ComposeDialog({
     setShowCc(nextShowCc)
     setShowBcc(nextShowBcc)
     setSendSeparately(false)
-    setFiles(draft?.files || [])
-    setDraftAttachments([])
-    setAttachmentsTouched(false)
+    setFiles(initialFiles)
+    setAttachmentRevision(0)
+    setAttachmentsTouched(!draft?.id && initialFiles.length > 0)
+    return () => {
+      session.attachments.close()
+      if (sessionRef.current === session) sessionRef.current = null
+    }
   }, [
     open,
     draft?.key,
@@ -6191,42 +6269,100 @@ function ComposeDialog({
     draft?.html,
     draft?.files,
     mailbox?.id,
-    composerText,
+    resetSend,
+    resetScheduleSend,
   ])
 
   React.useEffect(() => {
-    let cancelled = false
-    Promise.all(files.map(fileToAttachment)).then((attachments) => {
-      if (!cancelled) setDraftAttachments(attachments)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [files])
-
-  React.useEffect(() => {
-    if (!open || sendStartedRef.current || !hasDraftContent || !canManageDrafts) return
-    const payloadKey = JSON.stringify({ ...composePayload, draftId })
-    if (payloadKey === lastSavedPayloadRef.current) return
-    const timer = window.setTimeout(async () => {
-      try {
-        setDraftStatus("saving")
-        const saved = await api.saveDraft(composePayload, draftId || undefined)
-        setDraftId(saved.id)
-        lastSavedPayloadRef.current = JSON.stringify({ ...composePayload, draftId: saved.id })
-        setLastSavedAt(new Date())
-        setDraftStatus("saved")
-        await Promise.all([
-          qc.invalidateQueries({ queryKey: ["messages"] }),
-          qc.invalidateQueries({ queryKey: ["folders"] }),
-          qc.invalidateQueries({ queryKey: ["mail-stats"] }),
-        ])
-      } catch {
-        setDraftStatus("error")
+    const session = sessionRef.current
+    if (
+      !session ||
+      !open ||
+      sendStartedRef.current ||
+      !hasDraftContent ||
+      !canManageDrafts ||
+      session.pending ||
+      !session.needsSave(snapshot)
+    )
+      return
+    const current = () => sessionRef.current === session
+    const latest = () => current() && snapshotRef.current === snapshot && !sendStartedRef.current
+    const timer = window.setTimeout(() => {
+      if (!latest() || session.pending) return
+      let retry = false
+      const save = async () => {
+        try {
+          setDraftStatus("saving")
+          const payload = await session.savePayload(snapshot)
+          if (!latest()) {
+            if (current()) setDraftStatus("idle")
+            return
+          }
+          const saved = await trackDraftWrite(session.draftId, () => {
+            if (!latest()) throw new DOMException("Draft save cancelled", "AbortError")
+            return api.saveDraft(payload, session.draftId || undefined)
+          })
+          session.markSaved(snapshot, saved.id)
+          if (current()) {
+            setDraftId(saved.id)
+            setLastSavedAt(new Date())
+            setDraftStatus("saved")
+          }
+          void Promise.all([
+            qc.invalidateQueries({ queryKey: ["messages"] }),
+            qc.invalidateQueries({ queryKey: ["folders"] }),
+            qc.invalidateQueries({ queryKey: ["mail-stats"] }),
+          ])
+        } catch {
+          if (current()) {
+            setDraftStatus("error")
+            // Retrying an existing draft is idempotent. Never automatically
+            // repeat an ambiguous POST that might already have created a draft.
+            const retryKey = snapshot.fieldsKey + ":" + snapshot.attachmentRevision
+            if (latest() && session.draftId && session.retryKey !== retryKey) {
+              session.retryKey = retryKey
+              retry = true
+            }
+          }
+        } finally {
+          session.pending = null
+          if (current() && (retry || snapshotRef.current !== snapshot)) {
+            setSaveRevision((revision) => revision + 1)
+          }
+        }
       }
+      session.pending = save()
     }, 5000)
     return () => window.clearTimeout(timer)
-  }, [open, hasDraftContent, composePayload, draftId, qc, canManageDrafts])
+  }, [open, hasDraftContent, snapshot, saveRevision, qc, canManageDrafts])
+
+  // Wait for an in-flight draft write before starting a send, including a
+  // first POST whose newly created ID must be used by send/delete/schedule.
+  async function beginSend(
+    session: ComposeDraftSession,
+    prepared: ComposeSnapshot,
+    run: (savedDraftId: string) => void
+  ) {
+    if (
+      sessionRef.current !== session ||
+      snapshotRef.current !== prepared ||
+      sendStartedRef.current
+    )
+      return
+    sendStartedRef.current = true
+    setSendIntent(null)
+    setPreparing(true)
+    await session.pending
+    if (sessionRef.current !== session) return
+    if (snapshotRef.current !== prepared) {
+      sendStartedRef.current = false
+      setPreparing(false)
+      setSaveRevision((revision) => revision + 1)
+      return
+    }
+    setPreparing(false)
+    run(session.draftId)
+  }
 
   function buildSendWarnings(attachmentsCount: number) {
     const warnings: string[] = []
@@ -6278,6 +6414,7 @@ function ComposeDialog({
     }
     if (allowed.length > 0) {
       setAttachmentsTouched(true)
+      setAttachmentRevision((revision) => revision + 1)
       setFiles((current) => [...current, ...allowed])
     }
   }
@@ -6292,11 +6429,37 @@ function ComposeDialog({
     return false
   }
 
+  async function prepareAttachments(
+    session: ComposeDraftSession,
+    prepared: ComposeSnapshot,
+    errorTitle: string
+  ) {
+    session.preparing = true
+    setPreparing(true)
+    try {
+      const attachments = await session.attachments.get(prepared.files)
+      if (sessionRef.current !== session || snapshotRef.current !== prepared) return null
+      return attachments
+    } catch {
+      if (sessionRef.current === session && snapshotRef.current === prepared) {
+        toast({ title: errorTitle })
+      }
+      return null
+    } finally {
+      session.preparing = false
+      if (sessionRef.current === session) setPreparing(false)
+    }
+  }
+
   async function prepareSend() {
     if (!canSend) return
     if (!mailbox) return
     if (!attachmentsWithinLimit()) return
-    const attachments = await Promise.all(files.map(fileToAttachment))
+    const session = sessionRef.current
+    if (!session || session.preparing || sendStartedRef.current) return
+    const prepared = snapshot
+    const attachments = await prepareAttachments(session, prepared, "发送失败")
+    if (!attachments) return
     const to = splitEmails(toValue)
     const cc = showCc ? splitEmails(ccValue) : []
     const bcc = showBcc ? splitEmails(bccValue) : []
@@ -6327,9 +6490,9 @@ function ComposeDialog({
       confirmText: sendSeparately && payloads.length > 1 ? "继续分别发送" : "继续发送",
       warnings: buildSendWarnings(attachments.length),
       onConfirm: () => {
-        sendStartedRef.current = true
-        setSendIntent(null)
-        send.mutate(payloads)
+        void beginSend(session, prepared, (savedDraftId) =>
+          send.mutate({ payloads, draftId: savedDraftId, sessionId: session.id })
+        )
       },
     })
   }
@@ -6349,7 +6512,11 @@ function ComposeDialog({
       return
     }
     if (!attachmentsWithinLimit()) return
-    const attachments = await Promise.all(files.map(fileToAttachment))
+    const session = sessionRef.current
+    if (!session || session.preparing || sendStartedRef.current) return
+    const prepared = snapshot
+    const attachments = await prepareAttachments(session, prepared, "定时发送失败")
+    if (!attachments) return
     const payload: SendPayload & { draftId?: string; sendAt: string } = {
       mailboxId: mailbox.id,
       to: splitEmails(toValue),
@@ -6359,7 +6526,6 @@ function ComposeDialog({
       text: body.text,
       html: body.html || plainTextToHtml(body.text),
       attachments,
-      draftId: draftId || undefined,
       sendAt,
     }
     confirmOrRun({
@@ -6368,9 +6534,12 @@ function ComposeDialog({
       defaultDescription: uiMessage("发送时间：{0}", [{ date: sendAt }]),
       warnings: buildSendWarnings(attachments.length),
       onConfirm: () => {
-        sendStartedRef.current = true
-        setSendIntent(null)
-        scheduleSend.mutate(payload)
+        void beginSend(session, prepared, (savedDraftId) =>
+          scheduleSend.mutate({
+            payload: { ...payload, draftId: savedDraftId || undefined },
+            sessionId: session.id,
+          })
+        )
       },
     })
   }
@@ -6507,6 +6676,7 @@ function ComposeDialog({
               onPickFiles={addFiles}
               onRemoveFile={(index) => {
                 setAttachmentsTouched(true)
+                setAttachmentRevision((revision) => revision + 1)
                 setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))
               }}
             />
@@ -6525,7 +6695,7 @@ function ComposeDialog({
                 type="button"
                 variant="outline"
                 className="min-h-10 px-3"
-                disabled={send.isPending || scheduleSend.isPending || !mailbox}
+                disabled={preparing || send.isPending || scheduleSend.isPending || !mailbox}
                 onClick={() => setScheduleDialogOpen(true)}
               >
                 <Calendar className="h-4 w-4" />
@@ -6533,7 +6703,7 @@ function ComposeDialog({
               </Button>
             )}
             {canSend && (
-              <Button className="min-h-10 px-4" disabled={send.isPending || !mailbox}>
+              <Button className="min-h-10 px-4" disabled={preparing || send.isPending || !mailbox}>
                 <Send className="h-4 w-4" />
                 {send.isPending ? uiText("发送中...") : uiText("发送")}
               </Button>
@@ -6542,7 +6712,7 @@ function ComposeDialog({
         </form>
         <ScheduleSendDialog
           open={scheduleDialogOpen}
-          pending={scheduleSend.isPending}
+          pending={preparing || scheduleSend.isPending}
           onOpenChange={setScheduleDialogOpen}
           onConfirm={scheduleAt}
         />
@@ -6551,7 +6721,7 @@ function ComposeDialog({
           title={sendIntent?.title || ""}
           description={sendIntent?.description}
           confirmText={sendIntent?.confirmText || uiText("继续")}
-          pending={send.isPending || scheduleSend.isPending}
+          pending={preparing || send.isPending || scheduleSend.isPending}
           onOpenChange={(nextOpen) => {
             if (!nextOpen) setSendIntent(null)
           }}
@@ -8045,28 +8215,20 @@ function attachmentLimitBytes(limits?: PermissionLimits) {
   const mb = limits?.maxAttachmentMb || 0
   return mb > 0 ? mb * 1024 * 1024 : 0
 }
-async function fileToAttachment(file: File) {
-  const buffer = await file.arrayBuffer()
-  let binary = ""
-  const bytes = new Uint8Array(buffer)
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
-  return {
-    filename: file.name,
-    contentType: file.type || "application/octet-stream",
-    contentBase64: btoa(binary),
-  }
-}
 async function attachmentFilesFromMessage(message: MailMessage) {
   if (!message.attachments?.length) return []
-  return Promise.all(
-    message.attachments.map(async (attachment) => {
-      const response = await fetch(`/api/mail/attachments/${attachment.id}`, {
-        credentials: "include",
-      })
-      const blob = await response.blob()
-      return new File([blob], attachment.filename, {
+  const files: File[] = []
+  for (const attachment of message.attachments) {
+    const response = await fetch(`/api/mail/attachments/${attachment.id}`, {
+      credentials: "include",
+    })
+    if (!response.ok) throw new Error("Attachment download failed")
+    const blob = await response.blob()
+    files.push(
+      new File([blob], attachment.filename, {
         type: attachment.contentType || blob.type || "application/octet-stream",
       })
-    })
-  )
+    )
+  }
+  return files
 }

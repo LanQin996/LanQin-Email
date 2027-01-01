@@ -30,18 +30,19 @@ import (
 )
 
 const (
-	externalIMAPStorageLocal  = "local"
-	externalIMAPStorageRemote = "remote"
-	externalIMAPTLS           = "tls"
-	externalIMAPStartTLS      = "starttls"
-	externalIMAPPlain         = "plain"
-	externalIMAPMaxFetch      = 30
-	externalIMAPAuthPassword  = "password"
-	externalIMAPAuthOAuth2    = "oauth2"
-	externalIMAPOAuthGmail    = "gmail"
-	externalIMAPOAuthOutlook  = "outlook"
-	externalIMAPSyncBatchSize = 10
-	externalIMAPSyncMaxPerRun = 100
+	externalIMAPStorageLocal   = "local"
+	externalIMAPStorageRemote  = "remote"
+	externalIMAPTLS            = "tls"
+	externalIMAPStartTLS       = "starttls"
+	externalIMAPPlain          = "plain"
+	externalIMAPMaxFetch       = 30
+	externalIMAPAuthPassword   = "password"
+	externalIMAPAuthOAuth2     = "oauth2"
+	externalIMAPOAuthGmail     = "gmail"
+	externalIMAPOAuthOutlook   = "outlook"
+	externalIMAPSyncBatchSize  = 10
+	externalIMAPSyncBatchBytes = 16 << 20
+	externalIMAPSyncMaxPerRun  = 100
 )
 
 type externalIMAPClientFactory interface {
@@ -2033,8 +2034,27 @@ func (c *goExternalIMAPClient) FetchNew(ctx context.Context, folder string, afte
 	if len(uids) == 0 {
 		return nil, nil
 	}
+	// First fetch the cheaply reported sizes so one batch cannot collect many
+	// large bodies at once. Keep an oldest-first prefix (never skip a large UID
+	// to fit smaller ones), and let the existing checkpoint resume a short batch
+	// on the next run.
 	var set imap.UIDSet
 	set.AddNum(uids...)
+	if len(uids) > 1 {
+		sizes, err := c.client.Fetch(set, &imap.FetchOptions{UID: true, RFC822Size: true}).Collect()
+		if err != nil {
+			return nil, err
+		}
+		sizeByUID := make(map[imap.UID]int64, len(sizes))
+		for _, message := range sizes {
+			sizeByUID[message.UID] = message.RFC822Size
+		}
+		uids = imapByteBudgetPrefix(uids, sizeByUID, externalIMAPSyncBatchBytes)
+		set = imap.UIDSetNum(uids...)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	bodySection := &imap.FetchItemBodySection{Peek: true}
 	messages, err := c.client.Fetch(set, &imap.FetchOptions{UID: true, Flags: true, Envelope: true, InternalDate: true, RFC822Size: true, BodySection: []*imap.FetchItemBodySection{bodySection}}).Collect()
 	if err != nil {
@@ -2047,6 +2067,21 @@ func (c *goExternalIMAPClient) FetchNew(ctx context.Context, folder string, afte
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].UID < out[j].UID })
 	return out, nil
+}
+
+// The budget uses server-reported RFC822.SIZE, not a hard wire limit. Unknown
+// and larger-than-budget messages are processed alone rather than being lost
+// or indefinitely blocking the UID checkpoint.
+func imapByteBudgetPrefix(uids []imap.UID, sizes map[imap.UID]int64, budget int64) []imap.UID {
+	remaining := budget
+	for i, uid := range uids {
+		size := sizes[uid]
+		if size <= 0 || size > remaining {
+			return uids[:max(i, 1)]
+		}
+		remaining -= size
+	}
+	return uids
 }
 
 func (c *goExternalIMAPClient) uidSearchAllOptions() *imap.SearchOptions {
