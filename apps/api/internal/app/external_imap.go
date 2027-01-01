@@ -684,6 +684,7 @@ func (a *App) handleExternalIMAPMessage(w http.ResponseWriter, r *http.Request) 
 				}
 			}
 		}
+		a.decorateSender(r.Context(), msg)
 		respondJSON(w, http.StatusOK, msg)
 		return
 	}
@@ -706,7 +707,7 @@ func (a *App) handleExternalIMAPMessage(w http.ResponseWriter, r *http.Request) 
 	msg := externalRemoteMessageToMailMessage(account, remote, true)
 	if err == nil {
 		if msg.Subject == stored.Subject && msg.FromName == stored.FromName {
-			msg.SenderBrand = verifySenderBrand(r.Context(), raw, msg.From)
+			msg.setVerifiedSender(a.verifySenderBrand(r.Context(), raw, msg.From))
 		}
 		msg.BodyText = stored.BodyText
 		msg.BodyHTML = stored.BodyHTML
@@ -725,6 +726,7 @@ func (a *App) handleExternalIMAPMessage(w http.ResponseWriter, r *http.Request) 
 	if len(msg.Attachments) == 0 {
 		msg.Attachments = []Attachment{{ID: "raw", MessageID: msg.ID, Filename: safeExternalEMLFilename(msg.Subject), ContentType: "message/rfc822", SizeBytes: int64(len(raw)), CreatedAt: a.now().UTC()}}
 	}
+	a.decorateSender(r.Context(), &msg)
 	respondJSON(w, http.StatusOK, msg)
 }
 
@@ -1367,7 +1369,7 @@ func (a *App) syncExternalIMAPFolder(ctx context.Context, account externalIMAPAc
 			stored.FolderID = localFolderID
 			stored.RecipientAddr = account.Username
 			stored.IsRead = item.IsRead
-			stored.senderBrand = verifySenderBrand(ctx, raw, stored.From)
+			stored.senderBrand = a.verifySenderBrand(ctx, raw, stored.From)
 			msgID, err := a.insertExternalIMAPMessageOnce(ctx, account, folder.Name, item, stored, attachments)
 			if err != nil {
 				failed++

@@ -475,7 +475,7 @@ func (a *App) syncUnregisteredMaildirFile(ctx context.Context, mb maildirMailbox
 		a.attachUnregisteredMaildirRawPathToExisting(ctx, path, msg.MessageID, msg.RecipientAddr)
 		return false, nil
 	}
-	msg.senderBrand = verifySenderBrand(ctx, raw, msg.From)
+	msg.senderBrand = a.verifySenderBrand(ctx, raw, msg.From)
 	_, err = a.insertMessage(ctx, msg, attachments)
 	return err == nil, err
 }
@@ -547,7 +547,7 @@ func (a *App) syncMaildirFile(ctx context.Context, mb maildirMailbox, folder mai
 	} else if handled {
 		return false, nil
 	}
-	msg.senderBrand = verifySenderBrand(ctx, raw, msg.From)
+	msg.senderBrand = a.verifySenderBrand(ctx, raw, msg.From)
 	id, err := a.insertMessage(ctx, msg, attachments)
 	if err == nil && strings.EqualFold(folder.Name, "Inbox") {
 		a.applyInboundControls(ctx, id, mb.ID, msg.From, msg.Subject)

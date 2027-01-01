@@ -1,4 +1,5 @@
 import { SiteBrandingCard } from "@/components/site-branding-card"
+import { SenderIconsCard } from "@/components/sender-icons-card"
 import { LayoutSettingsCard } from "@/components/layout-settings-card"
 import { DomainCollectionDialog } from "@/components/domain-collection-dialog"
 import { BackupDestinationsSection } from "@/components/backup-destinations-section"
@@ -1851,6 +1852,8 @@ function AdminMessagesSection({ mailboxes }: { mailboxes: MailboxType[] }) {
                     name={adminSenderDisplayName(message)}
                     address={message.from}
                     brand={message.senderBrand}
+                    icon={message.senderIcon}
+                    remote={message.senderIconRemote}
                     size="small"
                   />
                   <span className="truncate">
@@ -1904,6 +1907,8 @@ function AdminMessagesSection({ mailboxes }: { mailboxes: MailboxType[] }) {
                         name={adminSenderDisplayName(message)}
                         address={message.from}
                         brand={message.senderBrand}
+                        icon={message.senderIcon}
+                        remote={message.senderIconRemote}
                         size="small"
                       />
                       <span className="truncate">{adminSenderDisplayName(message)}</span>
@@ -2658,6 +2663,7 @@ function SystemSettingsSection({
               canInstall={isSuperAdmin}
             />
             <SiteBrandingCard title={settings?.siteTitle} canUpdate={canUpdateSettings} />
+            {isSuperAdmin && <SenderIconsCard key={user.id + "-icons"} userId={user.id} />}
           </div>
         )}
         {settingsTab === "templates" && canViewTemplates && (
@@ -3965,6 +3971,8 @@ function AdminMessageDialog({
                   name={adminSenderDisplayName(message)}
                   address={message.from}
                   brand={message.senderBrand}
+                  icon={message.senderIcon}
+                  remote={message.senderIconRemote}
                 />
                 <MessageMeta label={uiText("发件人")} value={adminSenderTitle(message)} />
               </div>

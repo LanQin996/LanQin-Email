@@ -1,4 +1,85 @@
 {
+  "发件人头像": { "zh-TW": "寄件者頭像", "en": "Sender avatars" },
+  "显示品牌头像": { "zh-TW": "顯示品牌頭像", "en": "Show brand avatars" },
+  "使用内置品牌图标": { "zh-TW": "使用內建品牌圖示", "en": "Use built-in brand icons" },
+  "自动获取发件域的网站图标": {
+    "zh-TW": "自動取得寄件網域的網站圖示",
+    "en": "Fetch site icons for sender domains"
+  },
+  "彩色首字母头像": { "zh-TW": "彩色首字母頭像", "en": "Color initials" },
+  "成功缓存天数（1–90）": { "zh-TW": "成功快取天數（1–90）", "en": "Cache icons for 1–90 days" },
+  "失败重试间隔（1–168 小时）": {
+    "zh-TW": "失敗重試間隔（1–168 小時）",
+    "en": "Retry failures after 1–168 hours"
+  },
+  "服务器会通过 HTTPS 访问已验签的发件域，对方可看到服务器 IP。网站图标不代表官方认证。": {
+    "zh-TW": "伺服器會透過 HTTPS 存取已驗證簽章的寄件網域，對方可看到伺服器 IP。網站圖示不代表官方認證。",
+    "en": "The server contacts DKIM-verified sender domains over HTTPS, revealing its IP address. Site icons are not verification badges."
+  },
+  "网站图标，不代表官方认证": {
+    "zh-TW": "網站圖示，不代表官方認證",
+    "en": "Site icon, not a verification badge"
+  },
+  "保存头像设置": { "zh-TW": "儲存頭像設定", "en": "Save avatar settings" },
+  "发件人头像已更新": { "zh-TW": "寄件者頭像已更新", "en": "Sender avatars updated" },
+  "自定义品牌图标": { "zh-TW": "自訂品牌圖示", "en": "Custom brand icons" },
+  "添加图标": { "zh-TW": "新增圖示", "en": "Add icon" },
+  "编辑图标 {0}": { "zh-TW": "編輯圖示 {0}", "en": "Edit icon for {0}" },
+  "删除图标 {0}": { "zh-TW": "刪除圖示 {0}", "en": "Delete icon for {0}" },
+  "网站图标缓存": { "zh-TW": "網站圖示快取", "en": "Site icon cache" },
+  "清空图标缓存": { "zh-TW": "清空圖示快取", "en": "Clear icon cache" },
+  "查看缓存明细": { "zh-TW": "檢視快取明細", "en": "View cache entries" },
+  "缓存到期：{0}": { "zh-TW": "快取到期：{0}", "en": "Expires: {0}" },
+  "下次可重试：{0}": { "zh-TW": "下次可重試：{0}", "en": "Retry after: {0}" },
+  "编辑品牌图标": { "zh-TW": "編輯品牌圖示", "en": "Edit brand icon" },
+  "添加品牌图标": { "zh-TW": "新增品牌圖示", "en": "Add brand icon" },
+  "发件域名（精确匹配）": { "zh-TW": "寄件網域（完全相符）", "en": "Sender domain (exact match)" },
+  "品牌名称": { "zh-TW": "品牌名稱", "en": "Brand name" },
+  "静态 SVG、PNG、ICO、WebP 或 JPEG，最大 256 KB": {
+    "zh-TW": "靜態 SVG、PNG、ICO、WebP 或 JPEG，最大 256 KB",
+    "en": "Static SVG, PNG, ICO, WebP or JPEG, up to 256 KB"
+  },
+  "不选择文件将保留原图标。": {
+    "zh-TW": "不選擇檔案將保留原圖示。",
+    "en": "Leave the file empty to keep the current icon."
+  },
+  "删除 {0} 的自定义图标？": {
+    "zh-TW": "刪除 {0} 的自訂圖示？",
+    "en": "Delete the custom icon for {0}?"
+  },
+  "清空网站图标缓存？": { "zh-TW": "清空網站圖示快取？", "en": "Clear the site icon cache?" },
+  "设置已被修改，请刷新后重试。": {
+    "zh-TW": "設定已變更，請重新整理後再試。",
+    "en": "Settings have changed. Refresh and try again."
+  },
+  "请检查发件域名、品牌名称或缓存时间。": {
+    "zh-TW": "請檢查寄件網域、品牌名稱或快取時間。",
+    "en": "Check the sender domain, brand name or cache duration."
+  },
+  "无法读取图标，请选择有效的图片或静态 SVG。": {
+    "zh-TW": "無法讀取圖示，請選擇有效的圖片或靜態 SVG。",
+    "en": "Cannot read this icon. Choose a valid image or static SVG."
+  },
+  "最多可添加 48 个自定义图标。": {
+    "zh-TW": "最多可新增 48 個自訂圖示。",
+    "en": "You can add up to 48 custom icons."
+  },
+  "仅超级管理员可管理发件人头像。": {
+    "zh-TW": "僅超級管理員可管理寄件者頭像。",
+    "en": "Only super administrators can manage sender avatars."
+  },
+  "发件人头像设置失败，请稍后重试。": {
+    "zh-TW": "寄件者頭像設定失敗，請稍後再試。",
+    "en": "Unable to manage sender avatars. Try again later."
+  },
+  "此域名已存在，请编辑现有图标。": {
+    "zh-TW": "此網域已存在，請編輯現有圖示。",
+    "en": "This domain already exists. Edit its current icon."
+  },
+  "请选择不超过 256 KB 的图标。": {
+    "zh-TW": "請選擇不超過 256 KB 的圖示。",
+    "en": "Choose an icon up to 256 KB."
+  },
   "无法加载已安装主题": {
     "zh-TW": "無法載入已安裝佈景主題",
     "en": "Could not load installed themes"

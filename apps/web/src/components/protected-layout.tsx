@@ -20,6 +20,7 @@ import { api } from "@/lib/api"
 import { useQuery } from "@tanstack/react-query"
 import { useLogout } from "@/hooks/use-logout"
 import { AuthGuard } from "@/components/auth-guard"
+import { SenderAvatarProvider } from "@/components/sender-avatar"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -54,7 +55,9 @@ export function ProtectedLayout() {
 
   return (
     <AuthGuard>
-      <ProtectedContent />
+      <SenderAvatarProvider>
+        <ProtectedContent />
+      </SenderAvatarProvider>
     </AuthGuard>
   )
 }

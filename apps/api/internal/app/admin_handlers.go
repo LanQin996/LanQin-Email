@@ -840,6 +840,7 @@ func (a *App) handleAdminMessages(w http.ResponseWriter, r *http.Request) {
 		last := items[len(items)-1]
 		next = encodeMessageListCursor(last.ReceivedAt, last.ID)
 	}
+	a.decorateSenders(r.Context(), items)
 	respondJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next})
 }
 
@@ -858,6 +859,7 @@ func (a *App) handleAdminMessage(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "failed to load message owner")
 		return
 	}
+	a.decorateSender(r.Context(), msg)
 	respondJSON(w, http.StatusOK, msg)
 }
 

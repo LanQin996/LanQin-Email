@@ -44,6 +44,7 @@ type App struct {
 	externalIMAP                   externalIMAPClientFactory
 	mailImageTransport             http.RoundTripper
 	mailImageLimit                 mailImageLimiter
+	senderIcons                    senderIconService
 	linuxDoOAuth                   linuxDoOAuthClient
 	telegramAPIBaseURL             string
 	messageSearchFTS               bool
@@ -135,6 +136,8 @@ func New(cfg Config, logger *slog.Logger) (*App, error) {
 	a.health.schemaInitialized.Store(true)
 	workerCtx, cancel := context.WithCancel(context.Background())
 	a.workerCancel = cancel
+	a.senderIcons.init(cfg.DataDir)
+	a.startWorker(func() { a.senderIconWorker(workerCtx) })
 	a.startWorker(func() { a.scheduledSendWorker(workerCtx) })
 	if strings.TrimSpace(a.cfg.MaildirRoot) != "" {
 		a.startWorker(func() { a.maildirWorker(workerCtx) })

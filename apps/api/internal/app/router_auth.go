@@ -204,6 +204,8 @@ func (a *App) Router() http.Handler {
 			r.With(a.requirePermission(PermissionMessagesAttachment)).Get("/admin/attachments/{id}", a.handleAdminAttachment)
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/settings", a.handleGetSystemSettings)
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/settings/layouts", a.handleGetUILayouts)
+			r.With(a.requireSuperAdmin).Get("/admin/settings/sender-icons", a.handleSenderIcons)
+			r.With(a.requireSuperAdmin).Post("/admin/settings/sender-icons", a.handleSenderIcons)
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/theme-market", a.handleThemeMarket)
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/theme-market/{id}/module", a.handleMarketPreview)
 			r.With(a.requireSuperAdmin).Post("/admin/theme-market/{id}/install", a.handleMarketInstall)

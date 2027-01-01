@@ -81,11 +81,34 @@ func senderBrandForAddress(address string) string {
 // authentication.dkim vocabulary unchanged and expose only an icon key.
 const verifiedBrandPrefix = "pass:aligned:"
 
+// Keep the proof bound to this exact domain, within the existing VARCHAR(32).
+// The internal key is never used as an icon URL or sent to the browser.
+func domainBrandKey(domain string) string {
+	return "d-" + hashToken(domain)[:17]
+}
+
 func verifiedSenderBrand(from, result string) string {
-	if brand, ok := strings.CutPrefix(result, verifiedBrandPrefix); ok && brand != "" && brand == senderBrandForAddress(from) {
+	brand, ok := strings.CutPrefix(result, verifiedBrandPrefix)
+	if !ok || brand == "" {
+		return ""
+	}
+	if brand == senderBrandForAddress(from) {
+		return brand
+	}
+	if domain := iconSenderDomain(from); domain != "" && brand == domainBrandKey(domain) {
 		return brand
 	}
 	return ""
+}
+
+func (msg *MailMessage) setVerifiedSender(key string) {
+	if key == "" {
+		return
+	}
+	msg.verifiedDomain = iconSenderDomain(msg.From)
+	if !strings.HasPrefix(key, "d-") {
+		msg.SenderBrand = key
+	}
 }
 
 var selectorPattern = regexp.MustCompile(`^[a-z0-9_-]{1,63}(\.[a-z0-9_-]{1,63}){0,2}$`)
@@ -102,7 +125,7 @@ func withBrandBudget(ctx context.Context) context.Context {
 
 // Never fetch logos or keys while listing mail. Only verify bounded messages
 // when the original bytes are already available. Failures never reject mail.
-func verifySenderBrand(ctx context.Context, raw []byte, from string) string {
+func (a *App) verifySenderBrand(ctx context.Context, raw []byte, from string) string {
 	if remaining, ok := ctx.Value(brandBudgetKey{}).(*time.Duration); ok {
 		if *remaining <= 0 {
 			return ""
@@ -110,13 +133,36 @@ func verifySenderBrand(ctx context.Context, raw []byte, from string) string {
 		start := time.Now()
 		defer func() { *remaining -= time.Since(start) }()
 	}
-	return verifySenderBrandWithLookup(ctx, raw, from, net.DefaultResolver.LookupTXT)
+	domain := iconSenderDomain(from)
+	if domain == "" || len(raw) > 8<<20 {
+		return ""
+	}
+	var cfg senderIconSettings
+	if senderBrandForDomain(domain) == "" {
+		if !bytes.Contains(bytes.ToLower(raw[:min(len(raw), 65536)]), []byte("dkim-signature:")) {
+			return ""
+		}
+		var err error
+		cfg, err = a.readSenderIcons(ctx)
+		if err != nil || !cfg.Policy.Enabled || (!cfg.canFetch(domain) && cfg.Custom[domain].Name == "") {
+			return ""
+		}
+	}
+	key := verifySenderBrandWithLookup(ctx, raw, from, net.DefaultResolver.LookupTXT)
+	if key != "" && cfg.canFetch(domain) {
+		a.senderIcons.icon(domain, cfg, a.now())
+	}
+	return key
 }
 
 func verifySenderBrandWithLookup(ctx context.Context, raw []byte, from string, lookup func(context.Context, string) ([]string, error)) string {
-	brand := senderBrandForAddress(from)
-	if brand == "" || len(raw) > 8<<20 || ctx.Err() != nil {
+	domain := iconSenderDomain(from)
+	if domain == "" || len(raw) > 8<<20 || ctx.Err() != nil {
 		return ""
+	}
+	brand := senderBrandForDomain(domain)
+	if brand == "" {
+		brand = domainBrandKey(domain)
 	}
 	select {
 	case brandVerificationSlots <- struct{}{}:
@@ -136,10 +182,9 @@ func verifySenderBrandWithLookup(ctx context.Context, raw []byte, from string, l
 	if err != nil || !strings.EqualFold(addr.Address, from) {
 		return ""
 	}
-	_, domain, _ := strings.Cut(strings.ToLower(from), "@")
 	// Accept the exact sender domain or its explicitly listed corporate parent.
 	aligned := func(signer string) bool {
-		return senderBrandForDomain(signer) == brand && (domain == signer || strings.HasSuffix(domain, "."+signer))
+		return domain == signer || (senderBrandForDomain(signer) == brand && strings.HasSuffix(domain, "."+signer))
 	}
 	ctx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
 	defer cancel()

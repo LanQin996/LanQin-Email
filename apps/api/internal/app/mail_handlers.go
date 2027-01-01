@@ -466,6 +466,7 @@ func (a *App) handleMailThreads(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "failed to load threads")
 		return
 	}
+	a.decorateSenders(r.Context(), items)
 	respondJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
@@ -499,6 +500,7 @@ func (a *App) handleMailMessageThread(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "failed to load thread")
 		return
 	}
+	a.decorateSenders(r.Context(), items)
 	respondJSON(w, 200, map[string]any{"items": items})
 }
 
@@ -638,6 +640,7 @@ func (a *App) respondMailMessageListInternal(w http.ResponseWriter, r *http.Requ
 			items[i].Labels = visible
 		}
 	}
+	a.decorateSenders(r.Context(), items)
 	respondJSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": next, "totalCount": totalCount})
 }
 
@@ -813,6 +816,7 @@ func (a *App) handleMailMessage(w http.ResponseWriter, r *http.Request) {
 		}
 		msg.IsRead = true
 	}
+	a.decorateSender(r.Context(), msg)
 	respondJSON(w, http.StatusOK, msg)
 }
 
@@ -2499,7 +2503,7 @@ func (a *App) insertMessageWithDB(ctx context.Context, db dbExecutor, msg stored
 	auth := normalizeMailAuthentication(msg.Authentication)
 	// Only the local verifier may set this reserved DKIM result. Header values
 	// are normalized to ordinary status tokens above, including on resubmission.
-	if msg.senderBrand != "" && msg.senderBrand == senderBrandForAddress(msg.From) {
+	if msg.senderBrand != "" && verifiedSenderBrand(msg.From, verifiedBrandPrefix+msg.senderBrand) != "" {
 		auth.DKIM = verifiedBrandPrefix + msg.senderBrand
 	}
 	threadID := msg.ThreadID
@@ -2773,7 +2777,7 @@ func scanAdminMessageSummary(row messageSummaryScanner) (MailMessage, error) {
 		return msg, err
 	}
 	// Decode legacy subjects at read time without rewriting stored mail.
-	msg.SenderBrand = verifiedSenderBrand(msg.From, dkimResult)
+	msg.setVerifiedSender(verifiedSenderBrand(msg.From, dkimResult))
 	msg.Subject = decodeMIMEHeader(msg.Subject)
 	msg.To, msg.CC, msg.BCC = jsonDecodeSlice(toJSON), jsonDecodeSlice(ccJSON), jsonDecodeSlice(bccJSON)
 	msg.SentAt, msg.ReceivedAt = parseTime(sent), parseTime(received)
@@ -2790,7 +2794,7 @@ func scanMessageSummary(row messageSummaryScanner) (MailMessage, error) {
 	if err != nil {
 		return msg, err
 	}
-	msg.SenderBrand = verifiedSenderBrand(msg.From, dkimResult)
+	msg.setVerifiedSender(verifiedSenderBrand(msg.From, dkimResult))
 	msg.Subject = decodeMIMEHeader(msg.Subject)
 	msg.To, msg.CC, msg.BCC = jsonDecodeSlice(toJSON), jsonDecodeSlice(ccJSON), jsonDecodeSlice(bccJSON)
 	msg.SentAt, msg.ReceivedAt = parseTime(sent), parseTime(received)
@@ -2812,8 +2816,8 @@ func scanMessageFull(row messageSummaryScanner, includeBody bool) (MailMessage, 
 	msg.To, msg.CC, msg.BCC = jsonDecodeSlice(toJSON), jsonDecodeSlice(ccJSON), jsonDecodeSlice(bccJSON)
 	msg.SentAt, msg.ReceivedAt = parseTime(sent), parseTime(received)
 	msg.IsRead, msg.IsStarred, msg.HasAttachments = intBool(read), intBool(starred), intBool(hasAtt)
-	msg.SenderBrand = verifiedSenderBrand(msg.From, auth.DKIM)
-	if msg.SenderBrand != "" {
+	msg.setVerifiedSender(verifiedSenderBrand(msg.From, auth.DKIM))
+	if msg.verifiedDomain != "" {
 		auth.DKIM = "pass"
 	}
 	msg.Authentication = normalizeMailAuthentication(auth)

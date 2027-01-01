@@ -263,6 +263,8 @@ export type MailMessage = {
   from: string
   fromName?: string
   senderBrand?: string
+  senderIcon?: string
+  senderIconRemote?: boolean
   to: string[]
   cc: string[]
   bcc?: string[]
@@ -634,7 +636,28 @@ export type SystemSettingsPayload = Omit<
 export type PublicDomain = { id: string; name: string }
 export type UILayoutSettings = { frontLayoutId: string; adminLayoutId: string }
 export type SiteLayout = Pick<UILayoutSettings, "adminLayoutId">
+export type SenderIconPolicy = {
+  enabled: boolean
+  builtin: boolean
+  auto: boolean
+  colors: boolean
+  days: number
+  retryHours: number
+}
+export type SenderIconSettings = {
+  policy: SenderIconPolicy
+  revision: string
+  custom: Record<string, { name: string; png: string }>
+  cache: { domain: string; found: boolean; expires: string }[]
+}
+export type SenderIconChange =
+  | { action: "settings"; policy: SenderIconPolicy }
+  | { action: "save"; domain: string; name: string; image?: string }
+  | { action: "delete"; domain: string }
+  | { action: "clear" }
+
 export type PublicSettings = {
+  senderAvatarColors?: boolean
   frontLayoutId?: string
   openRegistration: boolean
   inviteRegistrationEnabled: boolean

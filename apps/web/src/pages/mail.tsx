@@ -1321,14 +1321,19 @@ export function MailPage() {
   // A remote IMAP summary has no signed body. Only use the opened message's
   // result for its own row, never for other mail from the same address.
   const allMessages =
-    selected?.externalAccountId && selected.senderBrand
+    selected?.externalAccountId && (selected.senderBrand || selected.senderIcon)
       ? summaries.map((item) =>
           item.externalAccountId === selected.externalAccountId &&
           item.id === selected.id &&
           item.from === selected.from &&
           item.messageId === selected.messageId &&
           item.subject === selected.subject
-            ? { ...item, senderBrand: selected.senderBrand }
+            ? {
+                ...item,
+                senderBrand: selected.senderBrand,
+                senderIcon: selected.senderIcon,
+                senderIconRemote: selected.senderIconRemote,
+              }
             : item
         )
       : summaries
@@ -5238,6 +5243,8 @@ function CompactMessageRow({
           name={senderName}
           address={message.from}
           brand={message.senderBrand}
+          icon={message.senderIcon}
+          remote={message.senderIconRemote}
           unread={!message.isRead}
           size="small"
         >
@@ -5668,6 +5675,8 @@ function MessageMetaPanel({
           name={fromName}
           address={message.from}
           brand={message.senderBrand}
+          icon={message.senderIcon}
+          remote={message.senderIconRemote}
           size="large"
         />
         <div className="min-w-0 flex-1 space-y-2">
@@ -5863,6 +5872,8 @@ function MessageRow({
           name={senderName}
           address={message.from}
           brand={message.senderBrand}
+          icon={message.senderIcon}
+          remote={message.senderIconRemote}
           unread={!message.isRead}
         >
           {SenderAvatar && (

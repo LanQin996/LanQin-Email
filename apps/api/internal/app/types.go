@@ -175,6 +175,8 @@ type MailMessage struct {
 	From              string             `json:"from"`
 	FromName          string             `json:"fromName,omitempty"`
 	SenderBrand       string             `json:"senderBrand,omitempty"`
+	SenderIcon        []byte             `json:"senderIcon,omitempty"`
+	SenderIconRemote  bool               `json:"senderIconRemote,omitempty"`
 	To                []string           `json:"to"`
 	CC                []string           `json:"cc"`
 	BCC               []string           `json:"bcc,omitempty"`
@@ -193,6 +195,7 @@ type MailMessage struct {
 	SendQueueID       string             `json:"sendQueueId,omitempty"`
 	SendQueueStatus   string             `json:"sendQueueStatus,omitempty"`
 	ExternalAccountID string             `json:"externalAccountId,omitempty"`
+	verifiedDomain    string
 }
 
 type MailAuthentication struct {

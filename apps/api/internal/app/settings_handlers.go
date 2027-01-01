@@ -92,6 +92,7 @@ type systemSettingsUpdate struct {
 }
 
 type PublicSettings struct {
+	SenderAvatarColors         bool           `json:"senderAvatarColors"`
 	FrontLayoutID              string         `json:"frontLayoutId"`
 	OpenRegistration           bool           `json:"openRegistration"`
 	InviteRegistrationEnabled  bool           `json:"inviteRegistrationEnabled"`
@@ -130,6 +131,8 @@ func (a *App) handlePublicSettings(w http.ResponseWriter, r *http.Request) {
 	settings := PublicSettings{OpenRegistration: a.cfg.OpenRegistration, InviteRegistrationEnabled: a.cfg.InviteRegistrationEnabled, TurnstileEnabled: enabled, TurnstileSiteKey: a.cfg.TurnstileSiteKey, PublicHostname: a.cfg.PublicHostname, SiteTitle: a.siteTitle(r.Context()), MailAutoRefresh: a.cfg.MailAutoRefresh, MailRefreshMs: refreshSeconds * 1000, ExternalIMAPEnabled: a.cfg.ExternalIMAPEnabled, LinuxDoSSOEnabled: linuxDoEnabled, LinuxDoRegistrationEnabled: linuxDoEnabled && a.cfg.LinuxDoRegistrationEnabled}
 
 	settings.FrontLayoutID = defaultUILayoutID
+	icons, _ := a.readSenderIcons(r.Context())
+	settings.SenderAvatarColors = icons.Policy.Colors
 	if layouts, err := a.readUILayouts(r.Context()); err == nil {
 		settings.FrontLayoutID = layouts.FrontLayoutID
 	}

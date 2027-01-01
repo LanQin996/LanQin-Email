@@ -16,6 +16,8 @@ import type {
   MailFolder,
   MailLabel,
   MailMessage,
+  SenderIconSettings,
+  SenderIconChange,
   MailTranslation,
   DNSRecord,
   DNSCheckResult,
@@ -127,6 +129,12 @@ export async function request<T>(
 
 export const api = {
   publicSettings: () => request<PublicSettings>("/api/public/settings"),
+  senderIcons: () => request<SenderIconSettings>("/api/admin/settings/sender-icons"),
+  changeSenderIcons: (change: SenderIconChange & { revision: string }) =>
+    request<SenderIconSettings>("/api/admin/settings/sender-icons", {
+      method: "POST",
+      body: JSON.stringify(change),
+    }),
   siteLayout: () => request<SiteLayout>("/api/me/site-layout"),
   uiLayouts: () => request<UILayoutSettings>("/api/admin/settings/layouts"),
   setUILayouts: (selection: Partial<UILayoutSettings>) =>
