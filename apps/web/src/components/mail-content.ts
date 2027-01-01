@@ -201,58 +201,184 @@ ${mailFrameBaseStyle(!bodyHtml.trim())}
 </html>`
 }
 
-// Only fold our own recognizable reply header, not arbitrary blockquotes (which
-// may be the actual message). Legacy replies used plain paragraphs with `>`.
+const replyDivider =
+  /^[-_]{3,}\s*(?:原始邮件|原始郵件|original message|forwarded message)\s*[-_]{3,}$/i
+const replyHeaderField =
+  /^(from|发件人|寄件者|寄件人|to|收件人|date|sent|发送时间|傳送時間|发送日期|寄件日期|日期|subject|主题|主旨)\s*[:：]\s*\S/i
+const replyAttribution = /^(?:on .{5,400} wrote:|.{5,400}(?:写道|寫道)[:：])$/i
+
+function replyFieldKind(value: string) {
+  if (/^(from|发件人|寄件者|寄件人)$/i.test(value)) return "from"
+  if (/^(to|收件人)$/i.test(value)) return "to"
+  if (/^(subject|主题|主旨)$/i.test(value)) return "subject"
+  return "date"
+}
+
+// Neither an ordinary blockquote nor a separator alone identifies old mail.
+function completeReplyHeader(lines: string[], index: number) {
+  const first = lines[index]?.trim() || ""
+  const divider = replyDivider.test(first)
+  const field = first.match(replyHeaderField)
+  if (!divider && (!field || replyFieldKind(field[1]) !== "from")) return -1
+  const start = index + (divider ? 1 : 0)
+  const seen = new Set<string>()
+  for (let i = start; i < lines.length && i < start + 12; i++) {
+    const line = lines[i].trim()
+    if (!line) continue
+    const match = line.match(replyHeaderField)
+    if (!match) break
+    seen.add(replyFieldKind(match[1]))
+    if (seen.size === 4) return i
+  }
+  return -1
+}
+
 function foldMailQuotes(html: string, language: Language) {
   const wholeDocument = /<html[\s>]|<body[\s>]/i.test(html)
   const doc = document.implementation.createHTMLDocument("")
   if (wholeDocument) doc.documentElement.innerHTML = html
   else doc.body.innerHTML = html
-  const header =
-    /^----- 原始邮件 -----\nFrom: [^\n]*\nTo: [^\n]*\nDate: [^\n]*\nSubject: [^\n]*(?:\n|$)/
-  const fold = (quote: Element) => {
+
+  const historyText = (node: Element) => {
+    const clone = node.cloneNode(true) as Element
+    clone.querySelectorAll("br").forEach((br) => br.replaceWith("\n"))
+    clone
+      .querySelectorAll("p, div, blockquote, pre, li, tr, h1, h2, h3, h4, h5, h6")
+      .forEach((child) => child.append("\n"))
+    return clone.textContent || ""
+  }
+  const hasContent = (node: Node) =>
+    Boolean(node.textContent?.trim()) ||
+    (node instanceof Element &&
+      (node.matches("img,table,hr") || Boolean(node.querySelector("img,table,hr"))))
+  const hasBefore = (node: Node) => {
+    let current: Node | null = node
+    while (current && current !== doc.body) {
+      for (let sibling = current.previousSibling; sibling; sibling = sibling.previousSibling) {
+        if (hasContent(sibling)) return true
+      }
+      current = current.parentNode
+    }
+    return false
+  }
+  const wrap = (nodes: Node[], open = false) => {
+    if (!nodes.length) return
     const details = doc.createElement("details")
     details.className = "mail-quoted-history"
+    details.open = open
     const summary = doc.createElement("summary")
     summary.textContent = translateUiText("显示 / 隐藏原邮件", language)
-    quote.replaceWith(details)
-    details.append(summary, quote)
+    nodes[0].parentNode?.insertBefore(details, nodes[0])
+    details.append(summary, ...nodes)
   }
-  for (const quote of Array.from(doc.body.querySelectorAll("blockquote"))) {
-    if (!quote.parentElement?.closest("blockquote") && header.test(stripHtml(quote.innerHTML))) {
-      fold(quote)
+
+  // Structured Gmail and explicit reply blockquotes can be moved as-is so rich
+  // formatting, inline images and nested quotation survive unchanged.
+  for (const quote of Array.from(doc.body.querySelectorAll(".gmail_quote, blockquote"))) {
+    if (quote.closest("details") || quote.parentElement?.closest("blockquote,.gmail_quote"))
+      continue
+    const lines = historyText(quote).trim().split(/\r?\n/)
+    const gmail =
+      quote.classList.contains("gmail_quote") &&
+      Boolean(quote.querySelector(".gmail_attr")) &&
+      Boolean(quote.querySelector("blockquote")) &&
+      replyAttribution.test(historyText(quote.querySelector(".gmail_attr")!).trim())
+    const known = completeReplyHeader(lines, 0) >= 0
+    if (!known && !gmail) continue
+    // A quote-only message must remain visible by default.
+    wrap([quote], !hasBefore(quote))
+  }
+
+  // A number of clients emit plain reply headers in a single pre/paragraph,
+  // followed by quoted lines or separate paragraphs. Only rebuild simple text
+  // nodes here (rich DOM is handled by moving it, never serializing it to text).
+  for (const element of Array.from(doc.body.querySelectorAll("p,pre"))) {
+    if (element.closest("details,blockquote") || element.querySelector(":not(br)")) continue
+    const text = historyText(element)
+    const lines = text.split(/\r?\n/)
+    for (let i = 0; i < lines.length; i++) {
+      const end = completeReplyHeader(lines, i)
+      const attribution = replyAttribution.test(lines[i].trim())
+      if (end < 0 && !attribution) continue
+      const prefix = lines.slice(0, i).join("\n").trimEnd()
+      const tail = lines.slice(i).join("\n").trimEnd()
+      const historyBody = lines.slice(attribution ? i + 1 : end + 1).filter((line) => line.trim())
+      // For >-style replies, an unquoted later paragraph may be an inline
+      // reply. Keep it visible rather than guessing where a quote ends.
+      if (
+        (attribution || historyBody.some((line) => line.trimStart().startsWith(">"))) &&
+        historyBody.some((line) => !line.trimStart().startsWith(">"))
+      )
+        continue
+      const siblings: Element[] = []
+      let next = element.nextElementSibling
+      while (
+        next &&
+        next.tagName === "P" &&
+        !next.querySelector(":not(br)") &&
+        /^(?:>[^\n]*(?:\n|$))+$/m.test(historyText(next).trim()) &&
+        historyText(next)
+          .trim()
+          .split(/\r?\n/)
+          .every((line) => !line.trim() || line.trimStart().startsWith(">"))
+      ) {
+        siblings.push(next)
+        next = next.nextElementSibling
+      }
+      if (!historyBody.length && !siblings.length) continue
+      const history = [tail, ...siblings.map((node) => historyText(node).trim())].join("\n\n")
+      const quote = doc.createElement("blockquote")
+      quote.innerHTML = plainTextToHtml(history.replace(/^> ?/gm, ""))
+      const visibleReply = Boolean(prefix.trim()) || hasBefore(element)
+      if (prefix.trim()) {
+        element.innerHTML = plainTextToHtmlFragment(prefix)
+        element.after(quote)
+      } else {
+        element.replaceWith(quote)
+      }
+      siblings.forEach((node) => node.remove())
+      wrap([quote], !visibleReply)
+      break
     }
   }
-  for (const element of Array.from(doc.body.children)) {
-    if (!["P", "PRE"].includes(element.tagName)) continue
-    const text = stripHtml(element.innerHTML)
-    const marker = text.indexOf("----- 原始邮件 -----")
-    if (marker < 0 || (marker > 0 && text[marker - 1] !== "\n")) continue
-    const tail = text.slice(marker)
-    if (!header.test(tail)) continue
-    // Only recognize the old plain-text format, never discard rich HTML.
-    const siblings: Element[] = []
-    let next = element.nextElementSibling
-    while (
-      next &&
-      next.tagName === "P" &&
-      /^(?:>[^\n]*(?:\n|$))+$/.test(stripHtml(next.innerHTML))
-    ) {
-      siblings.push(next)
-      next = next.nextElementSibling
+
+  // QQ/NetEase/Outlook frequently use several rich sibling blocks for the
+  // original header and message. A complete header at a block boundary plus
+  // a preceding reply identifies the historical suffix; move the nodes to
+  // retain markup. Do not infer a quote just from a horizontal rule.
+  const containers = [doc.body, ...Array.from(doc.body.querySelectorAll("div,section"))]
+  for (const container of containers) {
+    if (container.closest("details,blockquote,.gmail_quote")) continue
+    const children = Array.from(container.children)
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i]
+      if (child.matches("details") || !hasBefore(child)) continue
+      const firstLines = historyText(child).trim().split(/\r?\n/)
+      const first = firstLines[0]?.trim() || ""
+      if (!replyDivider.test(first) && !first.match(/^(?:from|发件人|寄件者|寄件人)\s*[:：]/i))
+        continue
+      const nodes = Array.from(container.childNodes)
+      const tail = nodes.slice(nodes.indexOf(child))
+      const combined = tail
+        .map((node) => (node instanceof Element ? historyText(node) : node.textContent || ""))
+        .join("\n")
+        .trim()
+        .split(/\r?\n/)
+      if (completeReplyHeader(combined, 0) < 0) continue
+      // Preserve the entire suffix, including headers, nested rich content
+      // and original nodes; do not fold when explicit > markers indicate that
+      // later unquoted text might be an interleaved reply.
+      const end = completeReplyHeader(combined, 0)
+      const quoteLines = combined.slice(end + 1).filter((line) => line.trim())
+      if (
+        !quoteLines.length ||
+        (quoteLines.some((line) => line.trimStart().startsWith(">")) &&
+          quoteLines.some((line) => !line.trimStart().startsWith(">")))
+      )
+        continue
+      wrap(tail)
+      break
     }
-    if ([element, ...siblings].some((node) => node.querySelector(":not(br)"))) continue
-    const history = [tail, ...siblings.map((node) => stripHtml(node.innerHTML))].join("\n\n")
-    const quote = doc.createElement("blockquote")
-    quote.innerHTML = plainTextToHtml(history.replace(/^> ?/gm, ""))
-    if (marker > 0) {
-      element.innerHTML = plainTextToHtmlFragment(text.slice(0, marker))
-      element.after(quote)
-    } else {
-      element.replaceWith(quote)
-    }
-    siblings.forEach((node) => node.remove())
-    fold(quote)
   }
   return wholeDocument ? doc.documentElement.outerHTML : doc.body.innerHTML
 }

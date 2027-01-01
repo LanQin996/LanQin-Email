@@ -20,6 +20,7 @@ import (
 	"unicode"
 
 	"github.com/microcosm-cc/bluemonday"
+	"golang.org/x/net/html"
 )
 
 // isPublicUnicastIP reports whether ip is a globally routable unicast address.
@@ -364,10 +365,114 @@ func nullableTime(v sql.NullString) *time.Time {
 	return &t
 }
 
-func snippetFrom(text, html string) string {
-	s := text
+// Recognize complete common reply headers rather than a bare divider or a
+// blockquote. Use the preceding text only when the message has a new reply.
+var replyDivider = regexp.MustCompile(`(?i)^[-_]{3,}\s*(原始邮件|原始郵件|original message|forwarded message)\s*[-_]{3,}$`)
+var replyHeaderField = regexp.MustCompile(`(?i)^(from|发件人|寄件者|寄件人|to|收件人|date|sent|发送时间|傳送時間|发送日期|寄件日期|日期|subject|主题|主旨)\s*[:：]\s*\S`)
+var replyAttribution = regexp.MustCompile(`(?i)^on .{5,400} wrote:$`)
+
+func replyFieldKind(name string) string {
+	switch strings.ToLower(name) {
+	case "from", "发件人", "寄件者", "寄件人":
+		return "from"
+	case "to", "收件人":
+		return "to"
+	case "subject", "主题", "主旨":
+		return "subject"
+	default:
+		return "date"
+	}
+}
+
+func beforeQuotedReply(value string) (string, bool) {
+	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(value, "\r\n", "\n"), "\r", "\n"), "\n")
+	for i, line := range lines {
+		line = strings.TrimSpace(line)
+		header := replyDivider.MatchString(line)
+		field := replyHeaderField.FindStringSubmatch(line)
+		if replyAttribution.MatchString(line) {
+			j := i + 1
+			for j < len(lines) && strings.TrimSpace(lines[j]) == "" {
+				j++
+			}
+			if j < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[j]), ">") {
+				if prefix := strings.TrimSpace(strings.Join(lines[:i], "\n")); prefix != "" {
+					return prefix, true
+				}
+			}
+			continue
+		}
+		if !header && (len(field) == 0 || replyFieldKind(field[1]) != "from") {
+			continue
+		}
+		first := i
+		if header {
+			first++
+		}
+		fields := map[string]bool{}
+		for j := first; j < len(lines) && j < first+12; j++ {
+			part := strings.TrimSpace(lines[j])
+			if part == "" {
+				continue
+			}
+			match := replyHeaderField.FindStringSubmatch(part)
+			if len(match) == 0 {
+				break
+			}
+			fields[replyFieldKind(match[1])] = true
+			if len(fields) == 4 {
+				if prefix := strings.TrimSpace(strings.Join(lines[:i], "\n")); prefix != "" {
+					return prefix, true
+				}
+				return value, false
+			}
+		}
+	}
+	return value, false
+}
+
+// Preserve structural line boundaries for recognition; stripTags is purposely
+// unchanged because callers also use it to produce ordinary plain-text bodies.
+func replyHTMLText(value string) string {
+	var b strings.Builder
+	z := html.NewTokenizer(strings.NewReader(value))
+	ignore := 0
+	for {
+		kind := z.Next()
+		switch kind {
+		case html.ErrorToken:
+			return b.String()
+		case html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken:
+			name, _ := z.TagName()
+			switch string(name) {
+			case "head", "style", "script", "title", "noscript":
+				if kind == html.StartTagToken {
+					ignore++
+				} else if kind == html.EndTagToken && ignore > 0 {
+					ignore--
+				}
+			case "br", "p", "pre", "div", "blockquote", "li", "tr", "hr":
+				if ignore == 0 {
+					b.WriteByte('\n')
+				}
+			}
+		case html.TextToken:
+			if ignore == 0 {
+				b.Write(z.Text())
+			}
+		}
+	}
+}
+
+func snippetFrom(text, bodyHTML string) string {
+	s, recognized := beforeQuotedReply(text)
+	if !recognized && bodyHTML != "" {
+		if prefix, found := beforeQuotedReply(replyHTMLText(bodyHTML)); found {
+			s = prefix
+		}
+	}
 	if strings.TrimSpace(s) == "" {
-		s = stripTags(html)
+		s = stripTags(bodyHTML)
 	}
 	s = strings.Join(strings.Fields(s), " ")
 	if len([]rune(s)) > 160 {
@@ -375,6 +480,20 @@ func snippetFrom(text, html string) string {
 		s = string(r[:160]) + "…"
 	}
 	return s
+}
+
+// Older rows contain an already flattened/truncated snippet. Conservatively
+// drop the suffix only after a recognizable original-message divider followed
+// by a sender header. The full body and stored search data are never rewritten.
+var legacyReplySnippet = regexp.MustCompile(`(?i)\s*[-_]{3,}\s*(原始邮件|原始郵件|original message|forwarded message)\s*[-_]{3,}\s*(from|发件人|寄件者|寄件人)\s*[:：]\s*\S`)
+
+func shortenLegacyReplySnippet(value string) string {
+	if marker := legacyReplySnippet.FindStringIndex(value); marker != nil {
+		if prefix := strings.TrimSpace(value[:marker[0]]); prefix != "" {
+			return prefix
+		}
+	}
+	return value
 }
 
 func stripTags(s string) string {

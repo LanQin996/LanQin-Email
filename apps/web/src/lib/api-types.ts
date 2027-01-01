@@ -260,6 +260,7 @@ export type MailMessage = {
   imapModseq: number
   messageId: string
   threadId?: string
+  replyToMessageId?: string
   threadCount?: number
   subject: string
   from: string
@@ -300,6 +301,7 @@ export type MailTranslation = {
   truncated: boolean
 }
 export type SendPayload = {
+  replyToMessageId?: string
   mailboxId?: string
   to: string[]
   cc: string[]

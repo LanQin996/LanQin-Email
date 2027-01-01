@@ -230,6 +230,7 @@ const folderLabels: Record<string, string> = {
 
 type ComposeDraft = {
   key: string
+  replyToMessageId?: string
   id?: string
   mailboxId?: string
   to?: string
@@ -649,11 +650,32 @@ export function MailPage() {
       canReadMail &&
       (mailView !== "external" || (!!selectedExternalAccountId && externalImapEnabled)),
   })
+  const threadScope = JSON.stringify([
+    user?.id,
+    activeMailboxId,
+    selectedMailbox?.access,
+    selectedMailbox?.shareScope,
+    selectedMailbox?.shareIncludesStarred,
+    selectedMailbox?.shareAllowsAttachments,
+  ])
   const thread = useQuery({
-    queryKey: ["message-thread", selectedId],
+    queryKey: ["message-thread", selectedId, threadScope],
     queryFn: () => api.messageThread(selectedId!),
-    enabled: !!selectedId && mailView !== "external" && !!detail.data?.threadId,
+    enabled:
+      !!selectedId &&
+      canReadMail &&
+      mailView !== "external" &&
+      detail.data?.id === selectedId &&
+      detail.data?.mailboxId === activeMailboxId &&
+      !!detail.data?.threadId,
+    staleTime: 0,
+    gcTime: 0,
   })
+  const conversationMessages =
+    mailView !== "external" && canReadMail && thread.isSuccess && !thread.isFetching
+      ? thread.data.items || []
+      : []
+
   const notificationItems = isPlainInboxView
     ? messages.data?.pages[0]?.items
     : inboxProbe.data?.items
@@ -1554,11 +1576,35 @@ export function MailPage() {
     setComposeDraft(draft || { key: `new-${Date.now()}` })
     setComposeOpen(true)
   }
-  function openReply(message: MailMessage) {
+  function openReply(message: MailMessage, all = false) {
     if (!canSendSelectedMailbox) return
+    const self = [
+      selectedMailbox?.address,
+      message.externalAccountId ? selectedExternalAccount?.username : undefined,
+      message.externalAccountId ? selectedExternalAccount?.oauthEmail : undefined,
+    ]
+      .map((address) => extractAddress(address).toLowerCase())
+      .filter(Boolean)
+    const seen = new Set(self)
+    const unique = (addresses: string[]) =>
+      cleanAddressList(addresses).filter((address) => {
+        const normalized = address.toLowerCase()
+        if (seen.has(normalized)) return false
+        seen.add(normalized)
+        return true
+      })
+    const sent =
+      message.folder.toLowerCase() === "sent" &&
+      self.includes(extractAddress(message.from).toLowerCase())
+    const to = unique(sent ? message.to : [message.from, ...(all ? message.to : [])])
+    const cc = all ? unique(message.cc) : []
+    // Never copy Bcc recipients, and do not silently send to the current
+    // account when replying to its own sent message.
     openCompose({
       key: `reply-${message.id}-${Date.now()}`,
-      to: message.from,
+      replyToMessageId: message.messageId,
+      to: to.join(", "),
+      cc: cc.join(", "),
       subject: withPrefix(message.subject, "Re:"),
       ...quoteMessage(message),
     })
@@ -1583,6 +1629,7 @@ export function MailPage() {
       openCompose({
         key: `draft-${detail.id}-${Date.now()}`,
         id: detail.id,
+        replyToMessageId: detail.replyToMessageId,
         mailboxId: detail.mailboxId,
         to: detail.to.join(", "),
         cc: detail.cc.join(", "),
@@ -2536,10 +2583,16 @@ export function MailPage() {
           <ScrollArea className="min-h-0 flex-1">
             <div className="p-6">
               <MailRisk message={selected} onRestore={restoreSpam} restoring={move.isPending} />
-              <HostMessageDetail
+              <ConversationReading
+                key={`thread-reader:${threadScope}:${selected.id}`}
                 selected={selected}
+                items={conversationMessages}
+                threadScope={threadScope}
                 language={language}
                 canDownloadAttachments={canDownloadAttachments}
+                canSend={canSendSelectedMailbox && selected.folder !== "Drafts"}
+                onReply={openReply}
+                onForward={openForward}
               />
             </div>
           </ScrollArea>
@@ -2647,7 +2700,8 @@ export function MailPage() {
       selectedId={selectedId}
       selected={selected}
       detailLoading={detail.isLoading}
-      threadMessages={thread.data?.items || []}
+      threadMessages={conversationMessages}
+      threadScope={threadScope}
       labels={labelItems}
       labelPending={addLabel.isPending || removeLabel.isPending}
       onSelect={openMessage}
@@ -4533,6 +4587,7 @@ function CompactMailView({
   selectedId,
   selected,
   threadMessages,
+  threadScope,
   detailLoading,
   labels,
   labelPending,
@@ -4582,6 +4637,7 @@ function CompactMailView({
   selectedId: string | null
   selected?: MailMessage
   threadMessages: MailMessage[]
+  threadScope: string
   detailLoading: boolean
   labels: MailLabel[]
   labelPending: boolean
@@ -4596,7 +4652,7 @@ function CompactMailView({
   restoreSpam?: () => void
   restoringSpam: boolean
   onStar: (message: MailMessage) => void
-  onReply: (message: MailMessage) => void
+  onReply: (message: MailMessage, all?: boolean) => void
   onForward: (message: MailMessage) => void
   onSendTimeline: (message: MailMessage) => void
   onArchive: (message: MailMessage) => void
@@ -4627,6 +4683,7 @@ function CompactMailView({
       <CompactMessageDetail
         selected={selected}
         threadMessages={threadMessages}
+        threadScope={threadScope}
         loading={detailLoading}
         labels={labels}
         labelPending={labelPending}
@@ -4730,6 +4787,7 @@ function CompactMessageDetail({
   restoringSpam,
   selected,
   threadMessages,
+  threadScope,
   loading,
   labels,
   labelPending,
@@ -4754,6 +4812,7 @@ function CompactMessageDetail({
 }: {
   selected?: MailMessage
   threadMessages: MailMessage[]
+  threadScope: string
   loading: boolean
   labels: MailLabel[]
   labelPending: boolean
@@ -4764,7 +4823,7 @@ function CompactMessageDetail({
   restoringSpam: boolean
   onSelect: (id: string | null) => void
   onStar: (message: MailMessage) => void
-  onReply: (message: MailMessage) => void
+  onReply: (message: MailMessage, all?: boolean) => void
   onForward: (message: MailMessage) => void
   onSendTimeline: (message: MailMessage) => void
   onArchive: (message: MailMessage) => void
@@ -5014,41 +5073,240 @@ function CompactMessageDetail({
             </div>
             <div className="py-6 sm:py-8">
               <MailRisk message={selected} onRestore={restoreSpam} restoring={restoringSpam} />
-              {threadMessages.length > 1 && (
-                <div className="mb-5 rounded-lg border bg-muted/20 p-3">
-                  <div className="mb-2 text-sm font-medium">
-                    {uiText("同会话邮件 ({0})", [threadMessages.length])}
-                  </div>
-                  <div className="space-y-1">
-                    {threadMessages
-                      .filter((item) => item.id !== selected.id)
-                      .map((item) => (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          key={item.id}
-                          onClick={() => onSelect(item.id)}
-                          className="h-auto w-full justify-start truncate px-2 py-1 text-left text-sm font-normal"
-                        >
-                          {item.subject || uiText("(无主题)")}{" "}
-                          <span className="ml-1 text-muted-foreground">
-                            {formatDate(item.receivedAt)}
-                          </span>
-                        </Button>
-                      ))}
-                  </div>
-                </div>
-              )}
-              <HostMessageDetail
+              <ConversationReading
+                key={`thread-reader:${threadScope}:${selected.id}`}
                 selected={selected}
+                items={threadMessages}
+                threadScope={threadScope}
                 language={language}
                 canDownloadAttachments={canDownloadAttachments}
+                canSend={canSend && selected.folder !== "Drafts"}
+                onReply={onReply}
+                onForward={onForward}
               />
             </div>
           </div>
         </ScrollArea>
       )}
     </div>
+  )
+}
+
+type ConversationActions = {
+  canSend: boolean
+  onReply: (message: MailMessage, all?: boolean) => void
+  onForward: (message: MailMessage) => void
+}
+
+function ConversationReplyActions({
+  message,
+  canSend,
+  onReply,
+  onForward,
+}: ConversationActions & { message: MailMessage }) {
+  if (!canSend || message.folder === "Drafts") return null
+  return (
+    <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
+      <Button variant="outline" size="sm" onClick={() => onReply(message)}>
+        <Reply className="h-4 w-4" />
+        {uiText("回复")}
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => onReply(message, true)}>
+        <Reply className="h-4 w-4" />
+        {uiText("回复全部")}
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => onForward(message)}>
+        <Forward className="h-4 w-4" />
+        {uiText("转发")}
+      </Button>
+    </div>
+  )
+}
+
+function ConversationHeader({ message }: { message: MailMessage }) {
+  return (
+    <span className="block min-w-0 flex-1 space-y-1 text-left">
+      <span className="flex flex-wrap items-center justify-between gap-2">
+        <span
+          data-lanqin-i18n-ignore
+          className="min-w-0 break-all font-medium"
+          title={senderTitle(message)}
+        >
+          {senderDisplayName(message)}{" "}
+          <span className="font-normal text-muted-foreground">{senderAddress(message)}</span>
+        </span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {formatDate(message.receivedAt)}
+        </span>
+      </span>
+      <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        {message.folder === "Sent" && <Badge variant="outline">{uiText("已发送")}</Badge>}
+        <span data-lanqin-i18n-ignore className="min-w-0 truncate">
+          {message.subject || uiText("(无主题)")}
+        </span>
+      </span>
+      {message.snippet && (
+        <span
+          data-lanqin-i18n-ignore
+          className="line-clamp-2 whitespace-normal break-words text-xs text-muted-foreground"
+        >
+          {message.snippet}
+        </span>
+      )}
+    </span>
+  )
+}
+
+function HistoricalConversationMessage({
+  summary,
+  threadScope,
+  language,
+  canDownloadAttachments,
+  ...actions
+}: ConversationActions & {
+  summary: MailMessage
+  threadScope: string
+  language: Language
+  canDownloadAttachments: boolean
+}) {
+  const [expanded, setExpanded] = React.useState(false)
+  const contentId = React.useId()
+  // Mount the fetch only after an explicit expand; never mark historical mail
+  // read. Unmount on close and discard cached detail at the access boundary.
+  return (
+    <section className="rounded-md border">
+      <Button
+        type="button"
+        variant="ghost"
+        aria-expanded={expanded}
+        aria-controls={contentId}
+        className="h-auto w-full justify-start whitespace-normal p-3"
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <ChevronDown
+          className={cn("h-4 w-4 shrink-0 transition-transform", !expanded && "-rotate-90")}
+        />
+        <ConversationHeader message={summary} />
+      </Button>
+      <div id={contentId} hidden={!expanded}>
+        {expanded && (
+          <HistoricalConversationBody
+            key={`${threadScope}:${summary.id}`}
+            summary={summary}
+            threadScope={threadScope}
+            language={language}
+            canDownloadAttachments={canDownloadAttachments}
+            {...actions}
+          />
+        )}
+      </div>
+    </section>
+  )
+}
+
+function HistoricalConversationBody({
+  summary,
+  threadScope,
+  language,
+  canDownloadAttachments,
+  ...actions
+}: ConversationActions & {
+  summary: MailMessage
+  threadScope: string
+  language: Language
+  canDownloadAttachments: boolean
+}) {
+  const message = useQuery({
+    queryKey: ["message-thread-member", threadScope, summary.id],
+    queryFn: () => api.message(summary.id, { markRead: false }),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: "always",
+    retry: false,
+  })
+  if (message.isFetching)
+    return (
+      <div className="p-4">
+        <Skeleton className="h-24 w-full" />
+      </div>
+    )
+  if (message.isError || !message.data || message.data.mailboxId !== summary.mailboxId) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-t p-3 text-sm" role="status">
+        {uiText("无法加载历史邮件")}
+        <Button variant="outline" size="sm" onClick={() => void message.refetch()}>
+          {uiText("重试")}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <div className="border-t p-3 sm:p-4">
+      <MailRisk message={message.data} restoring={false} />
+      <HostMessageDetail
+        selected={message.data}
+        language={language}
+        canDownloadAttachments={canDownloadAttachments}
+      />
+      <ConversationReplyActions message={message.data} {...actions} />
+    </div>
+  )
+}
+
+function ConversationReading({
+  selected,
+  items,
+  threadScope,
+  language,
+  canDownloadAttachments,
+  ...actions
+}: ConversationActions & {
+  selected: MailMessage
+  items: MailMessage[]
+  threadScope: string
+  language: Language
+  canDownloadAttachments: boolean
+}) {
+  const members = items.filter(
+    (item) => item.id !== selected.id && item.mailboxId === selected.mailboxId
+  )
+  const current = (
+    <>
+      <HostMessageDetail
+        selected={selected}
+        language={language}
+        canDownloadAttachments={canDownloadAttachments}
+      />
+      <ConversationReplyActions message={selected} {...actions} />
+    </>
+  )
+  if (!members.length) return current
+  const ordered = [...members, selected].sort(
+    (a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt) || a.id.localeCompare(b.id)
+  )
+  return (
+    <section className="space-y-2">
+      <h2 className="mb-2 text-sm font-medium">{uiText("同会话邮件 ({0})", [ordered.length])}</h2>
+      {ordered.map((item) =>
+        item.id === selected.id ? (
+          <section key={item.id} className="rounded-md border">
+            <div className="border-b p-3">
+              <ConversationHeader message={selected} />
+            </div>
+            <div className="p-3 sm:p-4">{current}</div>
+          </section>
+        ) : (
+          <HistoricalConversationMessage
+            key={item.id}
+            summary={item}
+            threadScope={threadScope}
+            language={language}
+            canDownloadAttachments={canDownloadAttachments}
+            {...actions}
+          />
+        )
+      )}
+    </section>
   )
 }
 
@@ -5955,6 +6213,15 @@ function MessageRow({
           </div>
           <div className="mb-1 flex min-w-0 items-center gap-2">
             <span className="min-w-0 truncate text-sm">{message.subject}</span>
+            {(message.threadCount || 0) > 1 && (
+              <Badge
+                variant="outline"
+                className="h-5 shrink-0 rounded-md px-1.5 text-[11px] font-normal text-muted-foreground"
+                title={uiText("会话邮件数")}
+              >
+                {uiText("会话 {0} 封", [message.threadCount || 0])}
+              </Badge>
+            )}
             {scheduled && (
               <Badge
                 variant="secondary"
@@ -6073,6 +6340,7 @@ function ComposeDialog({
   const composePayload = React.useMemo<DraftPayload>(
     () => ({
       mailboxId: activeMailboxId,
+      replyToMessageId: draft?.replyToMessageId,
       to: splitEmails(toValue),
       cc: showCc ? splitEmails(ccValue) : [],
       bcc: showBcc ? splitEmails(bccValue) : [],
@@ -6083,6 +6351,7 @@ function ComposeDialog({
     }),
     [
       activeMailboxId,
+      draft?.replyToMessageId,
       toValue,
       showCc,
       ccValue,
@@ -6157,6 +6426,7 @@ function ComposeDialog({
         : plainTextComposerValue(composerText)
     lastSavedPayloadRef.current = JSON.stringify({
       mailboxId: draft?.mailboxId || mailbox?.id || "",
+      replyToMessageId: draft?.replyToMessageId,
       to: splitEmails(draft?.to || ""),
       cc: nextShowCc ? splitEmails(draft?.cc || "") : [],
       bcc: nextShowBcc ? splitEmails(draft?.bcc || "") : [],
@@ -6184,6 +6454,7 @@ function ComposeDialog({
     draft?.key,
     draft?.id,
     draft?.mailboxId,
+    draft?.replyToMessageId,
     draft?.to,
     draft?.cc,
     draft?.bcc,
@@ -6304,6 +6575,7 @@ function ComposeDialog({
     const html = body.html || plainTextToHtml(text)
     const payload: SendPayload = {
       mailboxId: mailbox.id,
+      replyToMessageId: draft?.replyToMessageId,
       to,
       cc,
       bcc,
@@ -6352,6 +6624,7 @@ function ComposeDialog({
     const attachments = await Promise.all(files.map(fileToAttachment))
     const payload: SendPayload & { draftId?: string; sendAt: string } = {
       mailboxId: mailbox.id,
+      replyToMessageId: draft?.replyToMessageId,
       to: splitEmails(toValue),
       cc: showCc ? splitEmails(ccValue) : [],
       bcc: showBcc ? splitEmails(bccValue) : [],

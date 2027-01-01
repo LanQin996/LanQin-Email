@@ -1,4 +1,6 @@
 {
+  "回复全部": { "zh-TW": "回覆全部", "en": "Reply all" },
+  "无法加载历史邮件": { "zh-TW": "無法載入歷史郵件", "en": "Unable to load earlier message" },
   "反垃圾": { "zh-TW": "反垃圾", "en": "Anti-spam" },
   "本地邮箱存量": { "zh-TW": "本機信箱現有郵件", "en": "Current local mail counts" },
   "未读垃圾邮件": { "zh-TW": "未讀垃圾郵件", "en": "Unread spam" },
