@@ -42,6 +42,9 @@ type Config struct {
 	TLSKeyFile                      string
 	MaildirRoot                     string
 	LocalSpamHeaders                bool
+	SpamPolicyDir                   string
+	SpamLearning                    bool
+	SpamLearningAuto                bool
 	MaildirScanSeconds              int
 	AllowInsecureHTTP               bool
 	TrustedProxyCount               int
@@ -125,6 +128,9 @@ func LoadConfig() Config {
 		TLSKeyFile:                      getenv("LANQIN_TLS_KEY_FILE", ""),
 		MaildirRoot:                     getenv("LANQIN_MAILDIR_ROOT", ""),
 		LocalSpamHeaders:                getenvBool("LANQIN_LOCAL_SPAM_HEADERS", false),
+		SpamPolicyDir:                   getenv("LANQIN_SPAM_POLICY_DIR", ""),
+		SpamLearning:                    getenvBool("LANQIN_SPAM_LEARNING", false),
+		SpamLearningAuto:                strings.EqualFold(getenv("LANQIN_SPAM_LEARNING", ""), "auto"),
 		MaildirScanSeconds:              getenvInt("LANQIN_MAILDIR_SCAN_SECONDS", defaultMaildirScanSeconds),
 		AllowInsecureHTTP:               getenvBool("LANQIN_ALLOW_INSECURE_HTTP", false),
 		TrustedProxyCount:               getenvInt("LANQIN_TRUSTED_PROXY_COUNT", 0),

@@ -34,7 +34,7 @@ export function MailRisk({
             </span>
           )}
         </div>
-        <div>{uiText("已阻止远程图片，请谨慎打开链接和附件。", undefined, language)}</div>
+        <div>{uiText("默认阻止远程图片，请谨慎打开链接和附件。", undefined, language)}</div>
       </div>
       {spam && message.folder === "Spam" && !message.externalAccountId && onRestore && (
         <Button variant="outline" size="sm" type="button" disabled={restoring} onClick={onRestore}>

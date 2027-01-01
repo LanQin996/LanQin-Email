@@ -59,7 +59,7 @@ export function MailHtmlFrame({
 
   async function loadImages() {
     const doc = iframeRef.current?.contentDocument
-    if (blockRemote || !imageEndpoint || !doc) return
+    if (!imageEndpoint || !doc || !sources.length || imageState === "loading") return
     request.current?.abort()
     const controller = new AbortController()
     request.current = controller
@@ -195,7 +195,7 @@ export function MailHtmlFrame({
 
   return (
     <>
-      {!blockRemote && imageEndpoint && sources.length > 0 && imageState !== "done" && (
+      {imageEndpoint && sources.length > 0 && imageState !== "done" && (
         <div
           data-lanqin-i18n-ignore
           className="flex flex-wrap items-center gap-2 border-b bg-muted/40 p-2 text-xs"
@@ -204,7 +204,9 @@ export function MailHtmlFrame({
             {t(
               imageState === "failed"
                 ? "部分图片加载失败或超过限制。"
-                : "HTTP 图片未经加密，加载可能向发件人透露邮件已打开。"
+                : blockRemote
+                  ? "通过服务器加载图片仍可能让发件人知道你已打开邮件。"
+                  : "HTTP 图片未经加密，加载可能向发件人透露邮件已打开。"
             )}
           </span>
           <Button
@@ -214,7 +216,13 @@ export function MailHtmlFrame({
             onClick={loadImages}
             disabled={imageState === "loading"}
           >
-            {t(imageState === "loading" ? "正在加载图片…" : "加载 HTTP 图片")}
+            {t(
+              imageState === "loading"
+                ? "正在加载图片…"
+                : blockRemote
+                  ? "仅本次显示图片"
+                  : "加载 HTTP 图片"
+            )}
           </Button>
         </div>
       )}

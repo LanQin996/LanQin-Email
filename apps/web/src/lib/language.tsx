@@ -85,9 +85,14 @@ export const exactTranslations: Record<string, Translation> = {
   高风险邮件: { "zh-TW": "高風險郵件", en: "High-risk message" },
   可疑邮件: { "zh-TW": "可疑郵件", en: "Suspicious message" },
   "垃圾邮件评分：{0}": { "zh-TW": "垃圾郵件評分：{0}", en: "Spam score: {0}" },
-  "已阻止远程图片，请谨慎打开链接和附件。": {
-    "zh-TW": "已封鎖遠端圖片，請謹慎開啟連結與附件。",
-    en: "Remote images blocked. Be careful with links and attachments.",
+  "默认阻止远程图片，请谨慎打开链接和附件。": {
+    "zh-TW": "預設封鎖遠端圖片，請謹慎開啟連結與附件。",
+    en: "Remote images are blocked by default. Be careful with links and attachments.",
+  },
+  仅本次显示图片: { "zh-TW": "僅本次顯示圖片", en: "Show images once" },
+  "通过服务器加载图片仍可能让发件人知道你已打开邮件。": {
+    "zh-TW": "透過伺服器載入圖片仍可能讓寄件者知道你已開啟郵件。",
+    en: "Loading images through the server may still tell the sender you opened this email.",
   },
   "移动失败，请稍后重试。": {
     "zh-TW": "移動失敗，請稍後重試。",

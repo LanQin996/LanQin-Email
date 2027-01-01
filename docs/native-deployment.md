@@ -132,6 +132,7 @@ LANQIN_TLS_KEY_FILE=/etc/lanqin/tls/privkey.pem
 LANQIN_MAILDIR_ROOT=/var/mail/vhosts
 LANQIN_MAILDIR_SCAN_SECONDS=5
 LANQIN_LOCAL_SPAM_HEADERS=false
+LANQIN_SPAM_LEARNING=false
 LANQIN_NOTIFICATION_SECRET_KEY=REPLACE_WITH_A_RANDOM_PERSISTENT_SECRET
 LANQIN_EXTERNAL_IMAP_ENABLED=false
 ```
@@ -302,6 +303,20 @@ Debian 12 软件包使用 `_rspamd`；先用 `id _rspamd` 确认。编辑 `/etc/
 创建 `/etc/rspamd/local.d/sign_networks.map`，仅包含两行 `127.0.0.0/8` 和 `::1`，不要复用容器示例中宽泛的私网信任网段。
 
 `actions.conf` 默认 `add_header = 6`，`milter_headers.conf` 将本站判定写入 `X-LanQin-Spam-Status`。LMTP 的 Sieve 脚本按 `Yes, score=*` 将新邮件投至 `Spam`，不自行计算阈值、不删除邮件。它不处理外部 IMAP 和已经入库的邮件。
+
+**可选：接入后台反垃圾策略。** 未设置 `LANQIN_SPAM_POLICY_DIR` 时后台策略只读。前述原生安装限制了 `/data` 遍历权限，不要为此放宽整个数据库目录。另建专用目录并确保 API 服务可写、Rspamd 仅可读：
+
+```bash
+install -d -o vmail -g _rspamd -m 2750 /var/lib/lanqin-spam
+```
+
+在 API 环境文件中添加 `LANQIN_SPAM_POLICY_DIR=/var/lib/lanqin-spam`，在 API 的 systemd 服务 `ReadWritePaths` 追加 `/var/lib/lanqin-spam`，将已安装的 `milter_headers.conf` 中唯一的策略路径改为 `/var/lib/lanqin-spam/policy.json`。升级该文件时保留路径修改。保留新版 `worker-proxy.inc` 的 `spam_header`，不要只更新其中一个文件。检查配置、重载 systemd 并重启相关服务后，从后台保存并通过外部 SMTP 验证分箱。
+
+**可选：管理员手动学习。** 原生 API 默认不可用。仅在 API 和可信 Rspamd 控制器位于同一主机、配置了本地 Maildir 且分类器可写时接入。控制器仅限本机回环访问，不要对外开放端口。Debian 12 的 Rspamd 3.4 可参考 [SQLite 分类器示例](../deploy/rspamd/lanqin-bayes.conf)，将其中三个路径的目录统一换为 `/var/lib/rspamd/lanqin-bayes`，创建该目录（属主和组均为 `_rspamd`，`0700`）。确认无现有覆盖配置后再安装为 `/etc/rspamd/override.d/classifier-bayes.conf`，检查配置并重启 Rspamd。
+
+将 API 环境变量 `LANQIN_SPAM_LEARNING` 从 `false` 改为 `auto`（初始关闭）或 `true`（初始开启），重启 API。之后超级管理员可在 **系统设置 → 反垃圾** 即时切换，无需配置策略目录。后台开启前检查 `127.0.0.1:11334/ping`，失败不改状态；关闭无需控制器在线。用 `rspamc stat` 核对训练前后的样本数。
+
+切换结果单独保存在 `LANQIN_DATA_DIR/spam-learning.json`，优先于初始值。与同目录的 `spam-learn-recent.json`、策略及模型一起停机备份并保留权限。后台关闭只停止新的手动训练，不改变已有模型评分。如需强制禁止手动学习，将变量改回 `false` 并重启 API；这不会删除原开关，改回 `auto` 或 `true` 时会恢复已保存的选择。
 
 创建 `/etc/systemd/system/lanqin-dkim-sync.service`：
 

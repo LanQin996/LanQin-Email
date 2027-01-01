@@ -1,5 +1,7 @@
 import { SiteBrandingCard } from "@/components/site-branding-card"
 import { SenderIconsCard } from "@/components/sender-icons-card"
+import { SpamLearning, SpamSettingsPanel } from "@/components/spam-settings"
+import { canLearnSpam } from "@/lib/spam-policy"
 import { LayoutSettingsCard } from "@/components/layout-settings-card"
 import { DomainCollectionDialog } from "@/components/domain-collection-dialog"
 import { BackupDestinationsSection } from "@/components/backup-destinations-section"
@@ -2405,14 +2407,18 @@ function SystemSettingsSection({
   const [localSettingsTab, setLocalSettingsTab] = React.useState<
     "base" | "smtp" | "storage" | "mail" | "externalImap" | "templates" | "security" | "about"
   >("base")
-  const appearanceRequested = canSettingsView && settingsParams.get("tab") === "appearance"
-  const settingsTab = appearanceRequested ? "appearance" : localSettingsTab
+  const requestedTab = settingsParams.get("tab")
+  const settingsTab =
+    (requestedTab === "appearance" && canSettingsView) || (requestedTab === "spam" && isSuperAdmin)
+      ? requestedTab
+      : localSettingsTab
 
   function setSettingsTab(next: typeof settingsTab) {
-    if (next !== "appearance") setLocalSettingsTab(next)
-    if ((next === "appearance") !== appearanceRequested) {
+    const linkedTab = next === "appearance" || next === "spam"
+    if (!linkedTab) setLocalSettingsTab(next)
+    if (linkedTab || requestedTab === "appearance" || requestedTab === "spam") {
       const params = new URLSearchParams(settingsParams)
-      if (next === "appearance") params.set("tab", "appearance")
+      if (linkedTab) params.set("tab", next)
       else params.delete("tab")
       setSettingsParams(params, { replace: true })
     }
@@ -2622,6 +2628,7 @@ function SystemSettingsSection({
             { key: "smtp" as const, label: "SMTP" },
             { key: "storage" as const, label: "存储" },
             { key: "mail" as const, label: "邮件" },
+            ...(isSuperAdmin ? [{ key: "spam" as const, label: "反垃圾" }] : []),
             { key: "externalImap" as const, label: "外部 IMAP" },
           ]
         : []),
@@ -2629,12 +2636,12 @@ function SystemSettingsSection({
       ...(canSettingsView ? [{ key: "security" as const, label: "安全" }] : []),
       { key: "about", label: "关于" },
     ],
-    [canSettingsView, canViewTemplates]
+    [canSettingsView, canViewTemplates, isSuperAdmin]
   )
   React.useEffect(() => {
     if (tabs.some((tab) => tab.key === settingsTab)) return
     const first = tabs[0]?.key
-    setLocalSettingsTab(first && first !== "appearance" ? first : "about")
+    setLocalSettingsTab(first && first !== "appearance" && first !== "spam" ? first : "about")
   }, [settingsTab, tabs])
   const settingsNavigation = (
     <div className="flex flex-wrap gap-2 rounded-lg border bg-card p-2">
@@ -2652,10 +2659,18 @@ function SystemSettingsSection({
     </div>
   )
 
-  if (settingsTab === "appearance" || settingsTab === "templates" || settingsTab === "about") {
+  if (
+    settingsTab === "appearance" ||
+    settingsTab === "spam" ||
+    settingsTab === "templates" ||
+    settingsTab === "about"
+  ) {
     return (
       <div className="space-y-6">
         {settingsNavigation}
+        {settingsTab === "spam" && isSuperAdmin && (
+          <SpamSettingsPanel key={user.id} userId={user.id} />
+        )}
         {settingsTab === "appearance" && canSettingsView && user?.id && (
           <div className="space-y-4">
             <LayoutSettingsCard
@@ -3947,7 +3962,8 @@ function AdminMessageDialog({
   onOpenChange: (open: boolean) => void
 }) {
   useUiLanguage()
-  const canDownloadAttachments = hasPermission(useMe().data?.user, "admin.messages.attachments")
+  const user = useMe().data?.user
+  const canDownloadAttachments = hasPermission(user, "admin.messages.attachments")
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -3986,6 +4002,9 @@ function AdminMessageDialog({
               <MessageMeta label={uiText("时间")} value={formatDate(message.receivedAt)} />
             </div>
             <MailRisk message={message} />
+            {open && canLearnSpam(user, message) && (
+              <SpamLearning key={message.id} userId={user.id} messageId={message.id} />
+            )}
             <div className="overflow-hidden rounded-lg border">
               <MailHtmlFrame
                 blockRemote={blockRemoteMailContent(message)}

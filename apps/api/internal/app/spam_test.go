@@ -16,7 +16,7 @@ func TestSpamScoreParsing(t *testing.T) {
 		"X-LanQin-Spam-Status: Yes, score=6.00\r\nX-Padding: " + strings.Repeat("a", 130<<10),
 		"Subject: sample\r\n\r\nX-LanQin-Spam-Status: Yes, score=8.00",
 	} {
-		if readSpamScore(strings.NewReader(v+"\r\n\r\n")) != nil {
+		if readSpamScore(strings.NewReader(v+"\r\n\r\n"), true) != nil {
 			t.Fatal("accepted invalid or unrelated spam header")
 		}
 	}
@@ -89,6 +89,9 @@ func TestSpamDeliveryAndRestore(t *testing.T) {
 		return message
 	}
 	flagged := get("flagged")
+	if s, err := a.spamInventory(ctx); err != nil || s.Inbox != 1 || s.Spam != 2 {
+		t.Fatalf("unexpected inventory before restore: %+v %v", s, err)
+	}
 	if !flagged.SpamFolder || flagged.Folder != "Spam" || flagged.IsRead || flagged.SpamScore == nil || *flagged.SpamScore != 17.25 {
 		t.Fatal("missing spam metadata")
 	}
@@ -126,6 +129,9 @@ func TestSpamDeliveryAndRestore(t *testing.T) {
 		t.Fatal(err)
 	}
 	restored := get("flagged")
+	if s, err := a.spamInventory(ctx); err != nil || s.Inbox != 2 || s.Spam != 1 {
+		t.Fatalf("unexpected inventory after restore: %+v %v", s, err)
+	}
 	if restored.ID != flagged.ID || restored.SpamFolder || restored.Folder != "Inbox" || restored.SpamScore != nil {
 		t.Fatal("restored mail was quarantined again")
 	}

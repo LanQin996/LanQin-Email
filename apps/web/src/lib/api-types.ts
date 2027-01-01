@@ -638,6 +638,22 @@ export type SystemSettingsPayload = Omit<
 export type PublicDomain = { id: string; name: string }
 export type UILayoutSettings = { frontLayoutId: string; adminLayoutId: string }
 export type SiteLayout = Pick<UILayoutSettings, "adminLayoutId">
+export type SpamPolicy = {
+  threshold: number
+  allow: string[]
+  block: string[]
+  revision: string
+}
+export type SpamLearningSettings = {
+  learningAvailable: boolean
+  learningEnabled: boolean
+}
+export type SpamSettings = SpamLearningSettings & {
+  policy: SpamPolicy
+  stats: { inbox: number; spam: number; unreadSpam: number }
+  policyEnabled: boolean
+}
+export type SpamClass = "spam" | "ham"
 export type SenderIconPolicy = {
   enabled: boolean
   builtin: boolean

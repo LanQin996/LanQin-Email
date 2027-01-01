@@ -16,6 +16,10 @@ import type {
   MailFolder,
   MailLabel,
   MailMessage,
+  SpamClass,
+  SpamLearningSettings,
+  SpamPolicy,
+  SpamSettings,
   SenderIconSettings,
   SenderIconChange,
   MailTranslation,
@@ -493,6 +497,14 @@ export const api = {
     return request<ListResponse<MailMessage>>(`/api/admin/messages${suffix ? `?${suffix}` : ""}`)
   },
   adminMessage: (id: string) => request<MailMessage>(`/api/admin/messages/${id}`),
+  learnSpam: async (id: string, classification: SpamClass) => {
+    const result = await request<{ ok: boolean }>(
+      `/api/admin/messages/${encodeURIComponent(id)}/spam-learn`,
+      { method: "POST", body: JSON.stringify({ class: classification }) }
+    )
+    if (result?.ok !== true) throw new Error("操作未完成，请稍后重试")
+    return result
+  },
   adminSendAudit: (
     params: {
       mailboxId?: string
@@ -538,6 +550,23 @@ export const api = {
       method: "DELETE",
     }),
   systemSettings: () => request<SystemSettings>("/api/admin/settings"),
+  spamSettings: (signal?: AbortSignal) =>
+    request<SpamSettings>("/api/admin/settings/spam", { signal }),
+  updateSpamSettings: (policy: SpamPolicy) =>
+    request<SpamSettings>("/api/admin/settings/spam", {
+      method: "POST",
+      body: JSON.stringify(policy),
+    }),
+  updateSpamLearning: async (enabled: boolean) => {
+    const result = await request<SpamLearningSettings>("/api/admin/settings/spam/learning", {
+      method: "POST",
+      body: JSON.stringify({ enabled }),
+    })
+    if (result?.learningAvailable === false) throw new ApiError(503, "贝叶斯学习服务暂不可用。")
+    if (result?.learningAvailable !== true || result.learningEnabled !== enabled)
+      throw new Error("操作未完成，请稍后重试")
+    return result
+  },
   backupDestinations: () => request<BackupDestinationList>("/api/admin/backups/destinations"),
   updateBackupRetention: (
     id: string,

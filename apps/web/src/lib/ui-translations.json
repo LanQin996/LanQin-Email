@@ -1,4 +1,96 @@
 {
+  "反垃圾": { "zh-TW": "反垃圾", "en": "Anti-spam" },
+  "本地邮箱存量": { "zh-TW": "本機信箱現有郵件", "en": "Current local mail counts" },
+  "未读垃圾邮件": { "zh-TW": "未讀垃圾郵件", "en": "Unread spam" },
+  "仅统计已注册本地邮箱的当前邮件，不含外部 IMAP，不代表历史命中次数。": {
+    "zh-TW": "僅統計已註冊本機信箱的現有郵件，不含外部 IMAP，不代表歷史命中次數。",
+    "en": "These are current counts for registered local mailboxes, not historical detections. External IMAP accounts are excluded."
+  },
+  "反垃圾策略": { "zh-TW": "反垃圾策略", "en": "Spam policy" },
+  "仅对新入站邮件生效": { "zh-TW": "僅對新進郵件生效", "en": "New incoming mail only" },
+  "反垃圾策略尚未接入，当前为只读模式。": {
+    "zh-TW": "尚未接入反垃圾策略，目前為唯讀模式。",
+    "en": "Spam policy integration is not enabled. Settings are read-only."
+  },
+  "垃圾邮件评分阈值（1–100，最多两位小数）": {
+    "zh-TW": "垃圾郵件評分門檻（1–100，最多兩位小數）",
+    "en": "Spam score threshold (1–100, up to two decimal places)"
+  },
+  "恢复默认值 6": { "zh-TW": "還原預設值 6", "en": "Reset to 6" },
+  "阈值须在 1 至 100 之间，最多两位小数。": {
+    "zh-TW": "門檻須介於 1 至 100，最多兩位小數。",
+    "en": "Enter a threshold from 1 to 100 with up to two decimal places."
+  },
+  "每行一个完整邮箱或域名，每份名单最多 200 条。域名不加 @，不支持通配符。保存时自动去重。": {
+    "zh-TW": "每行一個完整信箱地址或網域，每份名單最多 200 筆。網域不加 @，不支援萬用字元。儲存時自動移除重複項目。",
+    "en": "Enter one exact email address or domain per line, up to 200 entries per list. Omit @ for domains. No wildcards. Duplicates are removed on save."
+  },
+  "白名单（须通过 DMARC）": {
+    "zh-TW": "白名單（須通過 DMARC）",
+    "en": "Allowlist (must pass DMARC)"
+  },
+  "黑名单（优先匹配）": { "zh-TW": "黑名單（優先比對）", "en": "Blocklist (takes priority)" },
+  "第 {0} 行不是有效的邮箱或域名。": {
+    "zh-TW": "第 {0} 行不是有效的信箱地址或網域。",
+    "en": "Line {0} is not a valid email address or domain."
+  },
+  "每份名单最多 200 条。": {
+    "zh-TW": "每份名單最多 200 筆。",
+    "en": "Each list can contain up to 200 entries."
+  },
+  "同一邮箱或域名不能同时出现在两份名单中。": {
+    "zh-TW": "同一信箱地址或網域不能同時出現在兩份名單中。",
+    "en": "The same email address or domain cannot be on both lists."
+  },
+  "反垃圾策略无效，请检查评分阈值和名单。": {
+    "zh-TW": "反垃圾策略無效，請檢查評分門檻及名單。",
+    "en": "Invalid spam policy. Check the threshold and both lists."
+  },
+  "策略已被其他管理员修改。本页更改尚未保存，请先复制需要保留的内容。": {
+    "zh-TW": "策略已被其他管理員修改。本頁變更尚未儲存，請先複製需要保留的內容。",
+    "en": "The policy has changed elsewhere. Your edits have not been saved. Copy anything you want to keep before reloading."
+  },
+  "放弃更改并重新加载": { "zh-TW": "捨棄變更並重新載入", "en": "Discard changes and reload" },
+  "反垃圾策略已保存。": { "zh-TW": "反垃圾策略已儲存。", "en": "Spam policy saved." },
+  "贝叶斯学习": { "zh-TW": "貝氏學習", "en": "Bayesian training" },
+  "手动贝叶斯学习": { "zh-TW": "手動貝氏學習", "en": "Manual Bayesian training" },
+  "不可用": { "zh-TW": "無法使用", "en": "Unavailable" },
+  "切换后立即保存。关闭仅暂停手动学习，不会清空模型或更改已有评分。": {
+    "zh-TW": "切換後立即儲存。關閉僅暫停手動學習，不會清空模型或變更既有評分。",
+    "en": "Changes are saved immediately. Turning this off pauses manual training without clearing the model or changing existing scores."
+  },
+  "在「全部邮件」中打开已注册本地邮箱收件箱或垃圾箱中的邮件，即可手动学习。学习不会移动邮件。": {
+    "zh-TW": "在「全部郵件」中開啟已註冊本機信箱收件匣或垃圾郵件匣中的郵件，即可手動學習。學習不會移動郵件。",
+    "en": "Open a message from a registered local inbox or spam folder in All mail to train the filter. Training does not move messages."
+  },
+  "手动学习不可用。Debian 单容器默认使用 LANQIN_SPAM_LEARNING=auto，初始关闭，可在此开启。设为 false 时强制禁用。分离部署暂不支持。": {
+    "zh-TW": "無法使用手動學習。Debian 單容器預設使用 LANQIN_SPAM_LEARNING=auto，初始關閉，可在此開啟。設為 false 時強制停用。分離部署暫不支援。",
+    "en": "Manual training is unavailable. Debian single-container deployments default to LANQIN_SPAM_LEARNING=auto, so training starts off and can be enabled here. Setting it to false disables this switch. Split deployments are not yet supported."
+  },
+  "学习为垃圾邮件": { "zh-TW": "學習為垃圾郵件", "en": "Train as spam" },
+  "学习为正常邮件": { "zh-TW": "學習為正常郵件", "en": "Train as not spam" },
+  "确认学习为垃圾邮件？": {
+    "zh-TW": "確認學習為垃圾郵件？",
+    "en": "Train the filter to treat this message as spam?"
+  },
+  "确认学习为正常邮件？": {
+    "zh-TW": "確認學習為正常郵件？",
+    "en": "Train the filter to treat this message as not spam?"
+  },
+  "这会训练贝叶斯分类器，不会移动这封邮件。": {
+    "zh-TW": "這會訓練貝氏分類器，不會移動這封郵件。",
+    "en": "This trains the Bayesian filter without moving the message."
+  },
+  "此邮件不适用于贝叶斯学习，或已经学习过。": {
+    "zh-TW": "此郵件不適用於貝氏學習，或已經學習過。",
+    "en": "This message is ineligible for training or has already been learned."
+  },
+  "贝叶斯学习服务暂不可用。": {
+    "zh-TW": "貝氏學習服務暫時無法使用。",
+    "en": "Bayesian training is temporarily unavailable."
+  },
+  "已学习为垃圾邮件。": { "zh-TW": "已學習為垃圾郵件。", "en": "Trained as spam." },
+  "已学习为正常邮件。": { "zh-TW": "已學習為正常郵件。", "en": "Trained as not spam." },
   "发件人头像": { "zh-TW": "寄件者頭像", "en": "Sender avatars" },
   "显示品牌头像": { "zh-TW": "顯示品牌頭像", "en": "Show brand avatars" },
   "使用内置品牌图标": { "zh-TW": "使用內建品牌圖示", "en": "Use built-in brand icons" },

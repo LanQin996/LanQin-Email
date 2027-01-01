@@ -1,7 +1,7 @@
 import { LanguageSelector } from "@/components/language-selector"
 import { uiText, useLanguage as useUiLanguage } from "@/lib/language"
 import * as React from "react"
-import { Outlet, useLocation } from "react-router-dom"
+import { Navigate, Outlet, useLocation } from "react-router-dom"
 import {
   BarChart3,
   Copy,
@@ -172,6 +172,11 @@ function AdminProtectedContent({ user }: { user: User }) {
   }
   const { Shell } = getAdminLayoutTemplate(layoutId)
   const { Shell: ClassicShell } = getAdminLayoutTemplate("classic")
+
+  if (user.role === "admin" && !requestedSection && searchParams.get("tab") === "spam") {
+    searchParams.set("section", "settings")
+    return <Navigate replace to={{ search: searchParams.toString() }} />
+  }
 
   return (
     <LayoutBoundary

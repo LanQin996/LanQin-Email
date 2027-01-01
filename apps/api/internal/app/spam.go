@@ -21,7 +21,7 @@ func isJunkFolder(name string) bool {
 	return normalizeExternalIMAPFolderName(name) == "Spam"
 }
 
-func readSpamScore(r io.Reader) *float64 {
+func readSpamScore(r io.Reader, inSpam bool) *float64 {
 	limited := &io.LimitedReader{R: r, N: 128 << 10}
 	msg, err := mail.ReadMessage(limited)
 	if err != nil || limited.N == 0 {
@@ -33,7 +33,9 @@ func readSpamScore(r io.Reader) *float64 {
 		return nil
 	}
 	match := localSpamStatus.FindStringSubmatch(values[0])
-	if match == nil {
+	// The original verdict, not today's threshold, indicates a restored
+	// message. A policy can quarantine low scores or leave high ones in Inbox.
+	if match == nil || (!inSpam && match[1] == "Yes") {
 		return nil
 	}
 	score, err := strconv.ParseFloat(match[2], 64)
@@ -93,9 +95,5 @@ func (a *App) setSpamInfo(ctx context.Context, msg *MailMessage) {
 		return
 	}
 	defer file.Close()
-	score := readSpamScore(file)
-	// A message explicitly restored to Inbox is no longer quarantined.
-	if score != nil && (msg.SpamFolder || *score < 6) {
-		msg.SpamScore = score
-	}
+	msg.SpamScore = readSpamScore(file, msg.SpamFolder)
 }

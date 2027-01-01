@@ -11,7 +11,7 @@ import (
 )
 
 const imageTestSource = "http://img.example.test/logo?a=1&b=2"
-const imageTestHTML = `<img src="http://img.example.test/logo?a=1&amp;b=2">`
+const imageTestHTML = `<img src="http://img.example.test/logo?a=1&amp;b=2"><img src="https://img.example.test/secure"><img src="//img.example.test/banner">`
 const imageTestPNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 
 type imageRoundTrip func(*http.Request) (*http.Response, error)
@@ -36,11 +36,17 @@ func checkMailImage(t *testing.T, c *testClient, path, source string, want int) 
 	if want == 200 {
 		out = &images
 	}
-	if code := c.do("POST", path+"/remote-images", map[string][]string{"sources": {source}}, out); code != want {
+	sources := []string{source, "https://img.example.test/secure", "//img.example.test/banner"}
+	if code := c.do("POST", path+"/remote-images", map[string][]string{"sources": sources}, out); code != want {
 		t.Fatalf("remote image: status %d, want %d", code, want)
 	}
-	if want == 200 && (len(images) != 1 || images[0] != "data:image/png;base64,"+imageTestPNG) {
-		t.Fatal("expected PNG response")
+	if want == 200 && len(images) != len(sources) {
+		t.Fatal("incomplete image response")
+	}
+	for _, data := range images {
+		if data != "data:image/png;base64,"+imageTestPNG {
+			t.Fatal("expected PNG response")
+		}
 	}
 }
 
@@ -59,6 +65,18 @@ func TestMailImageLimits(t *testing.T) {
 }
 
 func TestMailImagePolicy(t *testing.T) {
+	const relative = "//img.example.test/picture"
+	const secure = "https://img.example.test/picture"
+	const body = `<picture><img src="//img.example.test/picture"></picture>`
+	if !mailImageSources(body, []string{relative}) || mailImageURL(relative) != secure ||
+		mailImageSources(body, []string{secure}) || !mailImageSources(`<img src="`+secure+`">`, []string{secure}) {
+		t.Fatal("HTTPS selection must match an original image attribute")
+	}
+	for _, src := range []string{"file:///tmp/private", "data:image/svg+xml,invalid", "/api/mail", "https://user@img.test/logo", "//img.test:8080/logo"} {
+		if mailImageSources(`<img src="`+src+`">`, []string{src}) {
+			t.Fatal("unexpected protected image source")
+		}
+	}
 	if !mailImageSources(imageTestHTML, []string{imageTestSource}) ||
 		mailImageSources(`<a href="`+imageTestSource+`">link</a>`, []string{imageTestSource}) ||
 		mailImageSources(imageTestHTML, []string{imageTestSource, imageTestSource}) {

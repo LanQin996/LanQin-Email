@@ -106,20 +106,31 @@ function prepareMailImages(html: string) {
 
 // Parse suspicious HTML in a detached, inert document. No resource URL may
 // reach DOMPurify's parser, the translation heuristic or the visible frame.
-export function withoutRemoteContent(html: string) {
+export function withoutRemoteContent(html: string, sources?: string[]) {
   const doc = document.implementation.createHTMLDocument("")
   doc.body.innerHTML = html
   doc.body
     .querySelectorAll(
-      "style,script,link,meta,base,svg,math,iframe,object,embed,video,audio,source,picture,template,noscript"
+      "style,script,link,meta,base,svg,math,iframe,object,embed,video,audio,source,template,noscript"
     )
     .forEach((node) => node.remove())
+  const indices = new Map<string, number>()
   for (const node of Array.from(doc.body.querySelectorAll("*"))) {
+    const src = node.tagName === "IMG" ? node.getAttribute("src")?.trim() : undefined
     for (const attr of Array.from(node.attributes)) {
       if (attr.name === "href" && node.tagName === "A") continue
       if (!["alt", "title", "dir", "lang", "colspan", "rowspan"].includes(attr.name)) {
         node.removeAttribute(attr.name)
       }
+    }
+    // Only the reader needs placeholders. Translation and quotes never get
+    // image sources, and the sender cannot choose a placeholder index.
+    if (sources && src && /^(?:https?:)?\/\//i.test(src)) {
+      if (!indices.has(src)) {
+        indices.set(src, sources.length)
+        sources.push(src)
+      }
+      node.setAttribute("data-mail-image", String(indices.get(src)))
     }
   }
   return doc.body.innerHTML
@@ -132,9 +143,16 @@ export function buildMailFrameSrcDoc(
   sources?: string[],
   blockRemote = false
 ) {
-  const prepared = prepareMailImages(blockRemote ? withoutRemoteContent(bodyHtml) : bodyHtml)
-  sources?.push(...prepared.sources)
-  const rawBody = bodyHtml.trim() ? prepared.html : `<pre>${escapeHtml(bodyText || "")}</pre>`
+  let rawBody: string
+  if (!bodyHtml.trim()) {
+    rawBody = `<pre>${escapeHtml(bodyText || "")}</pre>`
+  } else if (blockRemote) {
+    rawBody = withoutRemoteContent(bodyHtml, sources)
+  } else {
+    const prepared = prepareMailImages(bodyHtml)
+    sources?.push(...prepared.sources)
+    rawBody = prepared.html
+  }
   const sanitized = foldMailQuotes(
     DOMPurify.sanitize(rawBody, {
       ADD_ATTR: [
@@ -155,7 +173,7 @@ export function buildMailFrameSrcDoc(
     language
   )
   const policy = blockRemote
-    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'">`
+    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action 'none'">`
     : ""
   if (!blockRemote && (/<html[\s>]/i.test(sanitized) || /<body[\s>]/i.test(sanitized))) {
     const hasHead = /<head[\s>]/i.test(sanitized)

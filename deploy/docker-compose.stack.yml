@@ -6,6 +6,9 @@ services:
       LANQIN_SMTP_HOST: ${LANQIN_STACK_SMTP_HOST:-postfix}
       LANQIN_SMTP_PORT: ${LANQIN_STACK_SMTP_PORT:-25}
       LANQIN_LOCAL_SPAM_HEADERS: ${LANQIN_LOCAL_SPAM_HEADERS:-true}
+      LANQIN_SPAM_POLICY_DIR: /data/lanqin-spam
+      # The controller is deliberately not reachable from the API in split mode.
+      LANQIN_SPAM_LEARNING: "false"
       LANQIN_SUBMISSION_ADDR: ${LANQIN_SUBMISSION_ADDR:-}
       LANQIN_SUBMISSION_TLS_ADDR: ${LANQIN_SUBMISSION_TLS_ADDR:-}
     volumes:
@@ -111,6 +114,8 @@ services:
     env_file: .env
     volumes:
       - ./data:/data:ro
+      # Only the startup process sets the reader group. The worker cannot write.
+      - ./data/lanqin-spam:/data/lanqin-spam
       - ./dkim:/var/lib/rspamd/dkim
     healthcheck:
       test: ["CMD-SHELL", "rspamadm control stat >/dev/null 2>&1"]

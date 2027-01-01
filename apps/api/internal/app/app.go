@@ -25,6 +25,7 @@ import (
 
 type App struct {
 	collectionMu                   sync.Mutex
+	spamPolicyMu                   sync.Mutex
 	cfg                            Config
 	siteTitleFallback              string
 	db                             *sql.DB

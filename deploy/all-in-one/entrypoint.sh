@@ -14,6 +14,7 @@ set -eu
 : "${LANQIN_MAILDIR_ROOT:=/var/mail/vhosts}"
 : "${LANQIN_LOCAL_SPAM_HEADERS:=true}"
 export LANQIN_LOCAL_SPAM_HEADERS
+export LANQIN_SPAM_POLICY_DIR=/data/lanqin-spam
 : "${LANQIN_TLS_CERT_FILE:=}"
 : "${LANQIN_TLS_KEY_FILE:=}"
 
@@ -24,10 +25,32 @@ adduser --system --uid 5000 --gid 5000 --home /var/mail/vhosts --no-create-home 
 mkdir -p /data /var/mail/vhosts /var/lib/rspamd/dkim /run/rspamd /var/spool/postfix /var/run/dovecot
 chown -R 5000:5000 /var/mail/vhosts
 if id _rspamd >/dev/null 2>&1; then
+	install -d -m 2750 -g _rspamd "$LANQIN_SPAM_POLICY_DIR"
 	chown -R _rspamd:_rspamd /run/rspamd /var/lib/rspamd 2>/dev/null || true
 elif id rspamd >/dev/null 2>&1; then
+	install -d -m 2750 -g rspamd "$LANQIN_SPAM_POLICY_DIR"
 	chown -R rspamd:rspamd /run/rspamd /var/lib/rspamd 2>/dev/null || true
 fi
+
+# The classifier scores existing samples even when manual learning is off.
+# Only the bundled Debian image has this SQLite configuration.
+bayes_config=/etc/rspamd/override.d/classifier-bayes.conf
+bayes_source=/usr/local/share/lanqin-bayes.conf
+if [ -f "$bayes_source" ] && id _rspamd >/dev/null 2>&1; then
+	if [ ! -e "$bayes_config" ] && [ ! -L "$bayes_config" ]; then
+		ln -s "$bayes_source" "$bayes_config"
+	fi
+	if [ "$(readlink "$bayes_config" || true)" = "$bayes_source" ]; then
+		install -d -m 0700 -o _rspamd -g _rspamd /data/lanqin-bayes
+		: "${LANQIN_SPAM_LEARNING:=auto}"
+	else
+		# Never replace an operator's classifier or assume it can learn.
+		: "${LANQIN_SPAM_LEARNING:=false}"
+	fi
+else
+	LANQIN_SPAM_LEARNING=false
+fi
+export LANQIN_SPAM_LEARNING
 
 AUTH_POLICY_NONCE_FILE="${LANQIN_AUTH_POLICY_NONCE_FILE:-/data/dovecot-auth-policy-nonce}"
 mkdir -p "$(dirname "$AUTH_POLICY_NONCE_FILE")"

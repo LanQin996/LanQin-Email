@@ -71,6 +71,7 @@
       allowed: true,
     }
     let requested = false
+    let protectedRequests = 0
     let lockedRequests = 0
     async function checkMailRisk() {
       let restores = 0
@@ -83,11 +84,11 @@
             null,
             React.createElement(MailRisk, { message, ...props }),
             React.createElement(MailHtmlFrame, {
-              imageEndpoint: "/fixture/images",
+              imageEndpoint: "/fixture/protected/" + marker,
               blockRemote: blockRemoteMailContent(message),
               bodyHtml: `<p style="background:url(https://tracker.invalid/inline)">${marker}</p>
                 <style>@import "https://tracker.invalid/import"; p{background:url(https://tracker.invalid/css)}</style>
-                <img src="http://tracker.invalid/http"><img src="https://tracker.invalid/https">
+                <img data-mail-image="99" src="http://tracker.invalid/http"><img src="https://tracker.invalid/https">
                 <img srcset="https://tracker.invalid/srcset 1x, https://tracker.invalid/retina 2x">
                 <picture><source srcset="//tracker.invalid/source"><img src="//tracker.invalid/fallback"></picture>`,
             })
@@ -104,7 +105,8 @@
             ?.content.includes("default-src 'none'") &&
           !frame.sandbox.contains("allow-scripts") &&
           !doc.documentElement.outerHTML.includes("tracker.invalid") &&
-          !doc.querySelector("[data-mail-image]") &&
+          doc.querySelectorAll("img[data-mail-image]").length === 3 &&
+          !doc.querySelector("[src], [srcset], [data-mail-image='99']") &&
           [window, frame.contentWindow].every((win) =>
             win.performance.getEntriesByType("resource").every((entry) => !entry.name.includes("tracker.invalid"))
           ) &&
@@ -113,16 +115,16 @@
       }
       // Install useLanguage's event listeners before dispatching the first change.
       flushSync(() => render(spam, { onRestore }, "local"))
-      for (const [language, label, score, warning, restore] of [
-        ["zh-CN", "高风险邮件", "垃圾邮件评分：15.00", "已阻止远程图片", "不是垃圾邮件"],
-        ["zh-TW", "高風險郵件", "垃圾郵件評分：15.00", "已封鎖遠端圖片", "不是垃圾郵件"],
-        ["en", "High-risk message", "Spam score: 15.00", "Remote images blocked", "Not spam"],
+      for (const [language, label, score, warning, restore, display] of [
+        ["zh-CN", "高风险邮件", "垃圾邮件评分：15.00", "默认阻止远程图片", "不是垃圾邮件", "仅本次显示图片"],
+        ["zh-TW", "高風險郵件", "垃圾郵件評分：15.00", "預設封鎖遠端圖片", "不是垃圾郵件", "僅本次顯示圖片"],
+        ["en", "High-risk message", "Spam score: 15.00", "blocked by default", "Not spam", "Show images once"],
       ]) {
         setStoredLanguage(language)
         await check("protected spam " + language, () =>
           blocked("local") &&
           [label, score, warning].every((part) => status()?.textContent.includes(part)) &&
-          document.querySelectorAll("button").length === 1 &&
+          protectedRequests === 0 && button(display) &&
           button(restore) && !button(restore).disabled
         )
       }
@@ -138,11 +140,29 @@
         ["threshold", { folder: "Inbox", spamScore: 4 }, { onRestore }, "Suspicious message"],
       ]) {
         render(message, props, marker)
-        await check(marker + " blocked without restore or image buttons", () =>
+        await check(marker + " blocked, explicit image opt-in only", () =>
           blocked(marker) && status()?.querySelector("strong")?.textContent === label &&
-          !document.querySelector("button")
+          button("Show images once") && !button("Not spam") && protectedRequests === 0
         )
       }
+      button("Show images once").click()
+      await check("protected images require a click and decode only server-returned data", () => {
+        const doc = document.querySelector("iframe")?.contentDocument
+        const shown = Array.from(doc?.querySelectorAll("img[src]") || [])
+        return protectedRequests === 1 && shown.length === 3 &&
+          shown.every((img) => img.src.startsWith("data:image/png;base64,") && img.naturalWidth === 1) &&
+          !doc.documentElement.outerHTML.includes("tracker.invalid") && !button("Show images once")
+      })
+      render(spam, {}, "another")
+      await check("different message does not inherit consent", () =>
+        blocked("another") && button("Show images once") && protectedRequests === 1)
+      render({ folder: "Inbox", spamScore: 4.5 }, {}, "threshold")
+      await check("reopening suspicious mail requires another click", () =>
+        blocked("threshold") && button("Show images once") && protectedRequests === 1)
+      button("Show images once").click()
+      await check("failed opt-in stays blocked without direct fallback", () =>
+        blocked("threshold") && protectedRequests === 2 && button("Show images once") &&
+        document.body.textContent.includes("Some images could not be loaded"))
       const ordinary = { folder: "Inbox", spamScore: 3.99 }
       root.render(React.createElement(MailRisk, { message: ordinary, onRestore }))
       await check("ordinary inbox has no risk or restore", () =>
@@ -152,6 +172,15 @@
     try {
       setStoredLanguage("en")
       window.fetch = async (url, init) => {
+        if (typeof url === "string" && url.startsWith("/fixture/protected/")) {
+          protectedRequests++
+          const expected = ["http://tracker.invalid/http", "https://tracker.invalid/https", "//tracker.invalid/fallback"]
+          if (url !== "/fixture/protected/threshold" || init.method !== "POST" ||
+              JSON.parse(init.body).sources.join() !== expected.join()) throw new Error("invalid image selection")
+          if (protectedRequests > 1) return new Response(null, { status: 403 })
+          return Response.json(expected.map(() =>
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        }
         if (url === "/fixture/pdf") return new Response(twoPages())
         if (url === "/fixture/locked") {
           lockedRequests++

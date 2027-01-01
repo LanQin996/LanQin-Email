@@ -54,6 +54,7 @@ COPY deploy/dovecot/configure-db.sh /usr/local/bin/lanqin-dovecot-configure-db
 COPY deploy/dovecot/lanqin-spam.sieve /etc/dovecot/lanqin-spam.sieve
 RUN sievec /etc/dovecot/lanqin-spam.sieve
 COPY deploy/rspamd/local.d/ /etc/rspamd/local.d/
+COPY deploy/rspamd/lanqin-bayes.conf /usr/local/share/lanqin-bayes.conf
 COPY deploy/rspamd/sync-dkim.sh /usr/local/bin/lanqin-rspamd-sync-dkim
 
 RUN chmod +x /entrypoint.sh /usr/local/bin/lanqin-rspamd-sync-dkim /usr/local/bin/lanqin-postfix-configure-db /usr/local/bin/lanqin-dovecot-configure-db && mkdir -p /run/nginx /run/rspamd /var/mail/vhosts /data /var/lib/rspamd/dkim

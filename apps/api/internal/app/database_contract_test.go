@@ -54,6 +54,7 @@ func TestExternalDatabaseContract(t *testing.T) {
 			t.Run("remote theme switch", func(t *testing.T) { assertThemeRemoteContract(t, a) })
 			t.Run("site appearance branding", func(t *testing.T) { assertSiteBrandingDatabaseContract(t, a) })
 			t.Run("sender icons", func(t *testing.T) { assertSenderIconContract(t, a) })
+			t.Run("spam inventory", func(t *testing.T) { assertSpamInventory(t, a) })
 			t.Run("encrypted backup destinations", func(t *testing.T) {
 				assertBackupDestinationDatabaseContract(t, a)
 			})

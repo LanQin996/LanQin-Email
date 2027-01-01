@@ -120,7 +120,11 @@ func (a *App) externalImageBody(w http.ResponseWriter, r *http.Request) (string,
 func mailImageSources(body string, sources []string) bool {
 	pending := make(map[string]bool)
 	for _, src := range sources {
-		if len(src) > 4096 || pending[src] || !strings.HasPrefix(strings.ToLower(src), "http://") {
+		if len(src) > 4096 || pending[src] {
+			return false
+		}
+		u, err := url.Parse(mailImageURL(src))
+		if err != nil || !validMailImageTarget(u) {
 			return false
 		}
 		pending[src] = true
@@ -146,6 +150,15 @@ func mailImageSources(body string, sources []string) bool {
 		}
 	}
 	return true
+}
+
+// Match the original attribute verbatim before fetching a protocol-relative
+// image over HTTPS. Never resolve a relative path against the mail server.
+func mailImageURL(src string) string {
+	if strings.HasPrefix(src, "//") {
+		return "https:" + src
+	}
+	return src
 }
 
 func (a *App) mailImages(load func(http.ResponseWriter, *http.Request) (string, bool)) http.HandlerFunc {
@@ -182,7 +195,7 @@ func (a *App) mailImages(load func(http.ResponseWriter, *http.Request) (string, 
 			if remaining <= 0 || ctx.Err() != nil {
 				break
 			}
-			data, kind := fetchMailImage(ctx, a.mailImageTransport, src, min(remaining, maxMailImageBytes))
+			data, kind := fetchMailImage(ctx, a.mailImageTransport, mailImageURL(src), min(remaining, maxMailImageBytes))
 			remaining -= len(data)
 			if kind != "" {
 				images[i] = "data:image/" + kind + ";base64," + base64.StdEncoding.EncodeToString(data)
