@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -49,15 +50,23 @@ func TestMaildirScopedKnownAndCleanup(t *testing.T) {
 	if len(known) != 3 || known[paths[0]].MailboxID != mb.ID || known[paths[1]].MailboxID != mb.ID || known[paths[4]].MailboxID != mb.ID {
 		t.Fatalf("unexpected scoped known file count %d", len(known))
 	}
-	for i := range maildirDirectoryQueryLimit {
-		scanned[filepath.Join(dir, fmt.Sprint(i))] = struct{}{}
+	// Exercise multiple parameter counts and the largest bounded plan before fallback.
+	scanned[filepath.Join(dir, "unused")] = struct{}{}
+	for _, size := range []int{3, 5, 9, 17, 33, 64, 65} {
+		for i := len(scanned); i < size; i++ {
+			scanned[filepath.Join(dir, fmt.Sprint(i))] = struct{}{}
+		}
+		got, err := a.knownMaildirFiles(ctx, scanned, false)
+		if err != nil || len(got) != len(known) {
+			t.Fatalf("scope size %d: known files=%d err=%v", size, len(got), err)
+		}
 	}
 	fallback, err := a.knownMaildirFiles(ctx, scanned, false)
 	if err != nil || len(fallback) != len(known) {
 		t.Fatalf("large scope fallback count=%d, err=%v", len(fallback), err)
 	}
 	// Use ordinary scope for cleanup; outside-root paths must never be deleted.
-	scanned = map[string]struct{}{dir: {}, outside: {}}
+	scanned = map[string]struct{}{dir: {}, outside: {}, filepath.Join(dir, "unused"): {}}
 	cleaned, mailboxes, err := a.cleanupMissingMaildirMessages(ctx, seen, scanned, false)
 	if err != nil || cleaned != 1 || !slices.Equal(mailboxes, []string{mb.ID}) {
 		t.Fatalf("cleanup=%d mailbox count=%d err=%v", cleaned, len(mailboxes), err)
@@ -80,6 +89,62 @@ func TestMaildirScopedKnownAndCleanup(t *testing.T) {
 	if err := a.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM messages WHERE id=?`, ids[4]).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("outside path was changed: %d %v", count, err)
 	}
+}
+
+// The external contracts execute every static parameter shape on both
+// database dialects, using a fresh nonexistent directory to avoid fixture
+// mutations and external filesystem access.
+func assertMaildirScopePlans(t *testing.T, a *App) {
+	t.Helper()
+	ctx := t.Context()
+	root := t.TempDir()
+	for _, size := range []int{1, 2, 3, 5, 9, 17, 33, 64} {
+		scanned := make(map[string]struct{}, size)
+		for i := range size {
+			scanned[filepath.Join(root, fmt.Sprint(i)+"_%!")] = struct{}{}
+		}
+		got, err := a.knownMaildirFiles(ctx, scanned, false)
+		if err != nil || len(got) != 0 {
+			t.Fatalf("scope plan %d known: %d, %v", size, len(got), err)
+		}
+		plan, args := maildirScopeQuery(scanned, false)
+		rows, err := a.db.QueryContext(ctx, plan.cleanup, append([]any{a.now().UTC().Format(time.RFC3339Nano)}, args...)...)
+		if err != nil {
+			t.Fatalf("scope plan %d cleanup: %v", size, err)
+		}
+		if rows.Next() {
+			rows.Close()
+			t.Fatalf("scope plan %d matched unrelated rows", size)
+		}
+		if err := rows.Close(); err != nil {
+			t.Fatalf("scope plan %d close: %v", size, err)
+		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("scope plan %d iteration: %v", size, err)
+		}
+	}
+}
+
+// Keep exactly one predicate and bound value per changed directory, including
+// escaped paths and the 64-directory limit. This guards against accidental
+// extra scans or a performance regression from padding predicates.
+func TestMaildirQueryPlanExactShapes(t *testing.T) {
+	for size := 1; size <= maildirDirectoryQueryLimit; size++ {
+		dirs := make(map[string]struct{}, size)
+		for i := range size {
+			dirs[filepath.Join("scope_%!", fmt.Sprint(i))] = struct{}{}
+		}
+		plan, args := maildirScopeQuery(dirs, false)
+		if len(args) != size || strings.Count(plan.known, maildirLike) != size || strings.Count(plan.cleanup, maildirLike) != size {
+			t.Fatalf("scope plan %d has incorrect predicate/binding count", size)
+		}
+	}
+}
+
+func TestMaildirStaticScopePlans(t *testing.T) {
+	a := newTestApp(t)
+	stopTestWorkers(a)
+	assertMaildirScopePlans(t, a)
 }
 
 func TestDraftBodyUpdatePreservesAttachmentAndExplicitReplacement(t *testing.T) {

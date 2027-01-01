@@ -324,29 +324,52 @@ func statMaildirDirectory(path string) (maildirDirectorySignature, error) {
 // retaining rows or doing filesystem validation.
 const maildirDirectoryQueryLimit = 64
 
-func maildirScopeQuery(scannedDirs map[string]struct{}, fullScan bool) (string, []any) {
+// Precompute all bounded parameterized query shapes once, independent of any
+// directory values. This keeps the same number of LIKE predicates as the
+// original incremental query and avoids runtime SQL formatting or padding.
+const (
+	maildirKnownBase   = `SELECT COALESCE(mailbox_id,''),COALESCE(folder_id,''),raw_path,is_read,is_starred FROM messages WHERE raw_path<>''`
+	maildirCleanupBase = `SELECT id,mailbox_id,raw_path FROM messages WHERE mailbox_id IS NOT NULL AND mailbox_id<>'' AND raw_path<>'' AND updated_at<?`
+	maildirLike        = `raw_path LIKE ? ESCAPE '!'`
+)
+
+type maildirQueryPlan struct {
+	known, cleanup string
+}
+
+var maildirQueryPlans = fixedMaildirQueryPlans()
+
+func fixedMaildirQueryPlans() [maildirDirectoryQueryLimit + 1]maildirQueryPlan {
+	var plans [maildirDirectoryQueryLimit + 1]maildirQueryPlan
+	plans[0] = maildirQueryPlan{maildirKnownBase, maildirCleanupBase}
+	for i := 1; i <= maildirDirectoryQueryLimit; i++ {
+		scope := ` AND (` + strings.Repeat(maildirLike+` OR `, i-1) + maildirLike + `)`
+		plans[i] = maildirQueryPlan{maildirKnownBase + scope, maildirCleanupBase + scope}
+	}
+	return plans
+}
+
+func maildirScopeQuery(scannedDirs map[string]struct{}, fullScan bool) (maildirQueryPlan, []any) {
 	if fullScan || len(scannedDirs) == 0 || len(scannedDirs) > maildirDirectoryQueryLimit {
-		return "", nil
+		return maildirQueryPlans[0], nil
 	}
 	dirs := make([]string, 0, len(scannedDirs))
 	for dir := range scannedDirs {
 		dirs = append(dirs, dir)
 	}
 	slices.Sort(dirs)
-	predicates := make([]string, 0, len(dirs))
 	args := make([]any, 0, len(dirs))
 	escape := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
 	for _, dir := range dirs {
 		prefix := strings.TrimRight(dir, string(filepath.Separator)) + string(filepath.Separator)
-		predicates = append(predicates, "raw_path LIKE ? ESCAPE '!'")
 		args = append(args, escape.Replace(prefix)+"%")
 	}
-	return " AND (" + strings.Join(predicates, " OR ") + ")", args
+	return maildirQueryPlans[len(dirs)], args
 }
 
 func (a *App) knownMaildirFiles(ctx context.Context, scannedDirs map[string]struct{}, fullScan bool) (map[string]knownMaildirFile, error) {
-	scope, args := maildirScopeQuery(scannedDirs, fullScan)
-	rows, err := a.db.QueryContext(ctx, `SELECT COALESCE(mailbox_id,''),COALESCE(folder_id,''),raw_path,is_read,is_starred FROM messages WHERE raw_path<>''`+scope, args...)
+	plan, args := maildirScopeQuery(scannedDirs, fullScan)
+	rows, err := a.db.QueryContext(ctx, plan.known, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -748,9 +771,9 @@ func (a *App) cleanupMissingMaildirMessages(ctx context.Context, seenFiles, scan
 		return 0, nil, nil
 	}
 	cutoff := a.now().UTC().Add(-5 * time.Minute).Format(time.RFC3339Nano)
-	scope, scopeArgs := maildirScopeQuery(scannedDirs, fullScan)
+	plan, scopeArgs := maildirScopeQuery(scannedDirs, fullScan)
 	args := append([]any{cutoff}, scopeArgs...)
-	rows, err := a.db.QueryContext(ctx, `SELECT id,mailbox_id,raw_path FROM messages WHERE mailbox_id IS NOT NULL AND mailbox_id<>'' AND raw_path<>'' AND updated_at<?`+scope, args...)
+	rows, err := a.db.QueryContext(ctx, plan.cleanup, args...)
 	if err != nil {
 		return 0, nil, err
 	}

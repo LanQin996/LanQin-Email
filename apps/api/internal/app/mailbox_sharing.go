@@ -544,7 +544,14 @@ func mailboxShareMessagePredicate(access *mailboxReadAccess, alias string) (stri
 	return sqlSharePredicate(alias), []any{access.ShareID, access.ShareID, boolInt(access.IncludeStarred)}
 }
 
+const sharePredicateForMessage = `(EXISTS (SELECT 1 FROM mailbox_share_folders msf WHERE msf.share_id=? AND msf.folder_id=m.folder_id)
+		OR EXISTS (SELECT 1 FROM message_labels ml JOIN mailbox_share_labels msl ON msl.label_id=ml.label_id WHERE ml.message_id=m.id AND msl.share_id=?)
+		OR (?=1 AND m.is_starred=1))`
+
 func sqlSharePredicate(alias string) string {
+	if alias == "m" {
+		return sharePredicateForMessage
+	}
 	return `(EXISTS (SELECT 1 FROM mailbox_share_folders msf WHERE msf.share_id=? AND msf.folder_id=` + alias + `.folder_id)
 		OR EXISTS (SELECT 1 FROM message_labels ml JOIN mailbox_share_labels msl ON msl.label_id=ml.label_id WHERE ml.message_id=` + alias + `.id AND msl.share_id=?)
 		OR (?=1 AND ` + alias + `.is_starred=1))`
@@ -554,10 +561,15 @@ func (a *App) mailboxShareCanReadMessage(ctx context.Context, access *mailboxRea
 	if access == nil {
 		return false
 	}
-	predicate, args := mailboxShareMessagePredicate(access, "m")
-	args = append([]any{messageID, access.Mailbox.ID}, args...)
+	const readMessageBase = `SELECT COUNT(1) FROM messages m WHERE m.id=? AND m.mailbox_id=?`
+	var row *sql.Row
+	if access.Owner || access.Scope == "all" {
+		row = a.db.QueryRowContext(ctx, readMessageBase, messageID, access.Mailbox.ID)
+	} else {
+		row = a.db.QueryRowContext(ctx, readMessageBase+` AND `+sharePredicateForMessage, messageID, access.Mailbox.ID, access.ShareID, access.ShareID, boolInt(access.IncludeStarred))
+	}
 	var count int
-	_ = a.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM messages m WHERE m.id=? AND m.mailbox_id=? AND `+predicate, args...).Scan(&count)
+	_ = row.Scan(&count)
 	return count > 0
 }
 
