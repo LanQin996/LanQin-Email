@@ -52,6 +52,16 @@ docker compose up -d
 docker compose down
 ```
 
+## 网站图标
+
+网站图标由 `/api/favicon.ico` 提供，优先使用后台上传的 ICO，未上传时返回内置蓝狐。外部反向代理或 CDN 不要将 `/favicon.ico` 回退到首页或缓存为 HTML。若使用自己的 Nginx 且已配置 `/api/` 代理，可在同一个 `server` 中加入：
+
+```nginx
+location = /favicon.ico { rewrite ^ /api/favicon.ico last; }
+```
+
+执行 `nginx -t` 通过后再重载。确认两个地址都返回 `200`、`Content-Type: image/x-icon` 和相同的图标内容；如有旧缓存，仅清理对应图标路径。回滚时移除此规则并重新检查、重载。
+
 ## GHCR 镜像权限
 
 主仓库已迁至 [LanQinTech/LanQin-Email](https://github.com/LanQinTech/LanQin-Email)。GitHub 的仓库跳转不适用于 GHCR。现有 Compose 和 `.env.example` 继续使用下面的兼容地址，**不要覆盖已有的 `.env`**。
