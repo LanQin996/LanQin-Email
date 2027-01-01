@@ -206,6 +206,8 @@ func (a *App) Router() http.Handler {
 			r.With(a.requirePermission(PermissionSettingsView)).Get("/admin/settings/layouts", a.handleGetUILayouts)
 			r.With(a.requireSuperAdmin).Get("/admin/settings/sender-icons", a.handleSenderIcons)
 			r.With(a.requireSuperAdmin).Post("/admin/settings/sender-icons", a.handleSenderIcons)
+			r.With(a.requireSuperAdmin).Get("/admin/settings/sender-icons/backfill", a.handleSenderBrandBackfill)
+			r.With(a.requireSuperAdmin).Post("/admin/settings/sender-icons/backfill", a.handleSenderBrandBackfill)
 			r.With(a.requireSuperAdmin).Get("/admin/settings/spam", a.handleSpamSettings)
 			r.With(a.requireSuperAdmin).Post("/admin/settings/spam", a.handleSpamSettings)
 			r.With(a.requireSuperAdmin).Post("/admin/settings/spam/learning", a.handleSpamLearning)

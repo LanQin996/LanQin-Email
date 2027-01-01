@@ -91,6 +91,32 @@
   },
   "已学习为垃圾邮件。": { "zh-TW": "已學習為垃圾郵件。", "en": "Trained as spam." },
   "已学习为正常邮件。": { "zh-TW": "已學習為正常郵件。", "en": "Trained as not spam." },
+  "等待识别": { "zh-TW": "等待識別", "en": "Waiting to scan" },
+  "准备识别": { "zh-TW": "準備識別", "en": "Preparing scan" },
+  "正在识别历史邮件": { "zh-TW": "正在識別歷史郵件", "en": "Scanning historical messages" },
+  "历史识别已暂停": { "zh-TW": "歷史識別已暫停", "en": "Historical scan paused" },
+  "历史识别已完成": { "zh-TW": "歷史識別已完成", "en": "Historical scan completed" },
+  "历史识别已关闭": { "zh-TW": "歷史識別已關閉", "en": "Historical scan disabled" },
+  "历史邮件头像识别": { "zh-TW": "歷史郵件頭像識別", "en": "Historical sender avatar scan" },
+  "暂停历史识别": { "zh-TW": "暫停歷史識別", "en": "Pause historical scan" },
+  "继续历史识别": { "zh-TW": "繼續歷史識別", "en": "Resume historical scan" },
+  "重新识别历史邮件头像": {
+    "zh-TW": "重新識別歷史郵件頭像",
+    "en": "Rescan historical sender avatars"
+  },
+  "待识别": { "zh-TW": "待識別", "en": "Pending" },
+  "已扫描": { "zh-TW": "已掃描", "en": "Scanned" },
+  "补验成功": { "zh-TW": "補驗成功", "en": "Verified" },
+  "已跳过": { "zh-TW": "已略過", "en": "Skipped" },
+  "补验失败": { "zh-TW": "補驗失敗", "en": "Verification failed" },
+  "无法读取历史识别进度，请稍后重试。": {
+    "zh-TW": "無法讀取歷史識別進度，請稍後重試。",
+    "en": "Could not load historical scan progress. Try again later."
+  },
+  "历史识别操作失败，请刷新后重试。": {
+    "zh-TW": "歷史識別操作失敗，請重新整理後重試。",
+    "en": "Historical scan action failed. Refresh and try again."
+  },
   "发件人头像": { "zh-TW": "寄件者頭像", "en": "Sender avatars" },
   "显示品牌头像": { "zh-TW": "顯示品牌頭像", "en": "Show brand avatars" },
   "使用内置品牌图标": { "zh-TW": "使用內建品牌圖示", "en": "Use built-in brand icons" },

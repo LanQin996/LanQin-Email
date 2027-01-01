@@ -22,6 +22,7 @@ import type {
   SpamSettings,
   SenderIconSettings,
   SenderIconChange,
+  SenderBrandBackfillStatus,
   MailTranslation,
   DNSRecord,
   DNSCheckResult,
@@ -138,6 +139,13 @@ export const api = {
     request<SenderIconSettings>("/api/admin/settings/sender-icons", {
       method: "POST",
       body: JSON.stringify(change),
+    }),
+  senderBrandBackfill: () =>
+    request<SenderBrandBackfillStatus>("/api/admin/settings/sender-icons/backfill"),
+  changeSenderBrandBackfill: (action: "start" | "pause") =>
+    request<SenderBrandBackfillStatus>("/api/admin/settings/sender-icons/backfill", {
+      method: "POST",
+      body: JSON.stringify({ action }),
     }),
   siteLayout: () => request<SiteLayout>("/api/me/site-layout"),
   uiLayouts: () => request<UILayoutSettings>("/api/admin/settings/layouts"),

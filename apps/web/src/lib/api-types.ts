@@ -674,6 +674,15 @@ export type SenderIconChange =
   | { action: "delete"; domain: string }
   | { action: "clear" }
 
+export type SenderBrandBackfillStatus = {
+  state: "idle" | "queued" | "running" | "paused" | "done" | "disabled"
+  pending: number
+  scanned: number
+  verified: number
+  skipped: number
+  failed: number
+}
+
 export type PublicSettings = {
   senderAvatarColors?: boolean
   frontLayoutId?: string

@@ -216,6 +216,7 @@ func (a *App) handleSenderIcons(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) decorateSender(ctx context.Context, msg *MailMessage) {
+	a.prioritizeSenderBrandBackfill(msg)
 	items := []MailMessage{*msg}
 	a.decorateSenders(ctx, items)
 	*msg = items[0]

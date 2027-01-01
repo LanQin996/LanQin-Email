@@ -46,6 +46,8 @@ type App struct {
 	mailImageTransport             http.RoundTripper
 	mailImageLimit                 mailImageLimiter
 	senderIcons                    senderIconService
+	senderBrandBackfillMu          sync.Mutex
+	senderBrandBackfillPriority    chan string
 	linuxDoOAuth                   linuxDoOAuthClient
 	telegramAPIBaseURL             string
 	messageSearchFTS               bool
@@ -138,6 +140,8 @@ func New(cfg Config, logger *slog.Logger) (*App, error) {
 	workerCtx, cancel := context.WithCancel(context.Background())
 	a.workerCancel = cancel
 	a.senderIcons.init(cfg.DataDir)
+	a.senderBrandBackfillPriority = make(chan string, senderBrandBackfillPriorityLimit)
+	a.startWorker(func() { a.senderBrandBackfillWorker(workerCtx) })
 	a.startWorker(func() { a.senderIconWorker(workerCtx) })
 	a.startWorker(func() { a.scheduledSendWorker(workerCtx) })
 	if strings.TrimSpace(a.cfg.MaildirRoot) != "" {
