@@ -15,6 +15,12 @@ import { errorMessage } from "@/lib/ui-errors"
 import { LanguageSelector } from "@/components/language-selector"
 
 import * as React from "react"
+import { useMailSearch } from "@/hooks/use-mail-search"
+import {
+  patchLocalReadCaches,
+  queueLocalReadWrite,
+  settleLocalReadSnapshots,
+} from "@/lib/mail-read-cache"
 import {
   type InfiniteData,
   useInfiniteQuery,
@@ -353,7 +359,7 @@ export function MailPage() {
   const [folder, setFolder] = React.useState("Inbox")
   const [mailView, setMailView] = React.useState<MailView>("folder")
   const [selectedLabelId, setSelectedLabelId] = React.useState("")
-  const [query, setQuery] = React.useState("")
+  const { input: searchInput, query, inputProps: searchInputProps } = useMailSearch()
   const [messagePageIndex, setMessagePageIndex] = React.useState(0)
   const [messagePageSize, setMessagePageSize] = React.useState<MailPageSize>(getInitialMailPageSize)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
@@ -584,13 +590,20 @@ export function MailPage() {
       query,
       messagePageSize,
     ],
-    queryFn: ({ pageParam }) => {
+    queryFn: ({ pageParam, signal }) => {
       const cursor = typeof pageParam === "string" ? pageParam : ""
       if (mailView === "starred")
-        return api.starredMessages(query, cursor, activeMailboxId, messagePageSize)
+        return api.starredMessages(query, cursor, activeMailboxId, messagePageSize, signal)
       if (mailView === "label")
-        return api.labelMessages(selectedLabelId, query, cursor, activeMailboxId, messagePageSize)
-      return api.messages(folder, query, cursor, activeMailboxId, messagePageSize)
+        return api.labelMessages(
+          selectedLabelId,
+          query,
+          cursor,
+          activeMailboxId,
+          messagePageSize,
+          signal
+        )
+      return api.messages(folder, query, cursor, activeMailboxId, messagePageSize, signal)
     },
     initialPageParam: "",
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
@@ -611,13 +624,14 @@ export function MailPage() {
       query,
       messagePageSize,
     ],
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       api.externalMessages(
         selectedExternalAccountId,
         externalFolder,
         typeof pageParam === "string" ? pageParam : "",
         query,
-        messagePageSize
+        messagePageSize,
+        signal
       ),
     initialPageParam: "",
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
@@ -706,16 +720,68 @@ export function MailPage() {
     },
     onError: (error) => toast({ title: "操作失败", description: errorMessage(error) }),
   })
+  const readWrites = React.useRef(new Map<string, Promise<{ ok: boolean }>>())
+  const readRevisions = React.useRef(new Map<string, symbol>())
+  const readSession = React.useRef(user?.id)
+  React.useLayoutEffect(() => {
+    readSession.current = user?.id
+    return () => {
+      readSession.current = undefined
+    }
+  }, [user?.id])
   const markRead = useMutation({
-    mutationFn: ({ id, read }: { id: string; read: boolean }) => api.markRead(id, read),
-    onMutate: ({ id, read }) => updateCachedMessage(id, { isRead: read }),
-    onSuccess: async (_, variables) => {
-      await qc.invalidateQueries({ queryKey: ["messages"] })
-      await qc.invalidateQueries({ queryKey: ["message", variables.id] })
-      await qc.invalidateQueries({ queryKey: ["folders"] })
-      await qc.invalidateQueries({ queryKey: ["mail-stats"] })
+    mutationFn: ({
+      id,
+      read,
+      userId,
+    }: {
+      id: string
+      read: boolean
+      mailboxId: string
+      previousRead: boolean
+      userId: string | undefined
+    }) => {
+      return queueLocalReadWrite(readWrites.current, id, () => {
+        if (!userId || readSession.current !== userId) {
+          return Promise.reject(new DOMException("Read update cancelled", "AbortError"))
+        }
+        return api.markRead(id, read)
+      })
     },
-    onError: (error) => toast({ title: "操作失败", description: errorMessage(error) }),
+    onMutate: ({ id, read, mailboxId, userId }) => {
+      const revision = Symbol()
+      if (!userId || readSession.current !== userId) return revision
+      readRevisions.current.set(id, revision)
+      patchLocalReadCaches(qc, mailboxId, id, read)
+      return revision
+    },
+    onSuccess: async (_, { id, read, mailboxId, userId }, revision) => {
+      await settleLocalReadSnapshots(qc, mailboxId, id)
+      if (readSession.current !== userId || readRevisions.current.get(id) !== revision) return
+      patchLocalReadCaches(qc, mailboxId, id, read)
+      readRevisions.current.delete(id)
+      // Only counters need reconciliation, not the unchanged list pages and
+      // complete message body. Scope requests to the originating mailbox.
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["folders", mailboxId] }),
+        qc.invalidateQueries({ queryKey: ["mail-stats", mailboxId] }),
+      ])
+    },
+    onError: async (error, { id, mailboxId, previousRead, userId }, revision) => {
+      if (readSession.current !== userId) return
+      toast({ title: "操作失败", description: errorMessage(error) })
+      if (readRevisions.current.get(id) === revision) {
+        readRevisions.current.delete(id)
+        patchLocalReadCaches(qc, mailboxId, id, previousRead)
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ["messages", mailboxId] }),
+          qc.invalidateQueries({ queryKey: ["message", id] }),
+          qc.invalidateQueries({ queryKey: ["message-thread"] }),
+          qc.invalidateQueries({ queryKey: ["folders", mailboxId] }),
+          qc.invalidateQueries({ queryKey: ["mail-stats", mailboxId] }),
+        ])
+      }
+    },
   })
   const markExternalRead = useMutation({
     mutationFn: ({ id, remoteId, read }: { id: string; remoteId: string; read: boolean }) =>
@@ -1382,7 +1448,7 @@ export function MailPage() {
       .filter((draftId): draftId is string => Boolean(draftId))
   )
   const scheduledCount = scheduledItems.length
-  const scheduledQuery = query.trim().toLowerCase()
+  const scheduledQuery = searchInput.trim().toLowerCase()
   const visibleScheduledItems = scheduledQuery
     ? scheduledItems.filter((item) =>
         [item.subject, item.snippet, ...(item.to || [])]
@@ -1811,7 +1877,14 @@ export function MailPage() {
           remoteId: message.id,
           read: !message.isRead,
         })
-      else markRead.mutate({ id: message.id, read: !message.isRead })
+      else
+        markRead.mutate({
+          id: message.id,
+          read: !message.isRead,
+          mailboxId: message.mailboxId || activeMailboxId,
+          previousRead: message.isRead,
+          userId: user?.id,
+        })
       return
     }
     if (action === "star") {
@@ -1871,7 +1944,14 @@ export function MailPage() {
     if (message && !message.isRead && canOrganizeSelectedMailbox) {
       if (mailView === "external" && selectedExternalAccountId)
         markExternalRead.mutate({ id: selectedExternalAccountId, remoteId: message.id, read: true })
-      else markRead.mutate({ id: message.id, read: true })
+      else
+        markRead.mutate({
+          id: message.id,
+          read: true,
+          mailboxId: message.mailboxId || activeMailboxId,
+          previousRead: message.isRead,
+          userId: user?.id,
+        })
     }
   }
   async function refreshMail() {
@@ -2568,7 +2648,7 @@ export function MailPage() {
       items={visibleScheduledItems}
       total={scheduledItems.length}
       loading={scheduledSends.isLoading}
-      query={query}
+      query={searchInput}
       cancelingId={cancelingScheduledId}
       onCancel={(item) => cancelScheduledSend.mutate(item)}
     />
@@ -2681,7 +2761,13 @@ export function MailPage() {
               remoteId: message.id,
               read: !message.isRead,
             })
-          : markRead.mutate({ id: message.id, read: !message.isRead })
+          : markRead.mutate({
+              id: message.id,
+              read: !message.isRead,
+              mailboxId: message.mailboxId || activeMailboxId,
+              previousRead: message.isRead,
+              userId: user?.id,
+            })
       }
       onAddLabel={(message, label) => addLabel.mutate({ id: message.id, label })}
       onRemoveLabel={(message, labelId) => removeLabel.mutate({ id: message.id, labelId })}
@@ -2774,8 +2860,7 @@ export function MailPage() {
     <div className="relative w-full max-w-md">
       <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
       <Input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        {...searchInputProps}
         placeholder={
           mailView === "external"
             ? uiText("搜索远端邮件")
@@ -2897,8 +2982,7 @@ export function MailPage() {
                   >
                     <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
+                      {...searchInputProps}
                       placeholder={
                         mailView === "external"
                           ? uiText("搜索远端邮件")
