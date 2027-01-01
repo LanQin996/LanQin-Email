@@ -1270,23 +1270,9 @@ export function MailPage() {
     const probeFirstPage = async () => {
       if (inFlight || stopped) return
       const queryKey =
-          mailView === "external"
-            ? [
-                "external-messages",
-                selectedExternalAccountId,
-                externalFolder,
-                query,
-                messagePageSize,
-              ]
-            : [
-                "messages",
-                activeMailboxId,
-                mailView,
-                folder,
-                selectedLabelId,
-                query,
-                messagePageSize,
-              ]
+        mailView === "external"
+          ? ["external-messages", selectedExternalAccountId, externalFolder, query, messagePageSize]
+          : ["messages", activeMailboxId, mailView, folder, selectedLabelId, query, messagePageSize]
       const initial = qc.getQueryData<InfiniteData<MailListResponse>>(queryKey)
       if (!initial?.pages[0] || qc.isFetching({ queryKey, exact: true })) return
       inFlight = true
