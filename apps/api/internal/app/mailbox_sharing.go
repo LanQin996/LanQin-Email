@@ -562,11 +562,12 @@ func (a *App) mailboxShareCanReadMessage(ctx context.Context, access *mailboxRea
 		return false
 	}
 	const readMessageBase = `SELECT COUNT(1) FROM messages m WHERE m.id=? AND m.mailbox_id=?`
+	const readMessageCustom = readMessageBase + ` AND ` + sharePredicateForMessage
 	var row *sql.Row
 	if access.Owner || access.Scope == "all" {
 		row = a.db.QueryRowContext(ctx, readMessageBase, messageID, access.Mailbox.ID)
 	} else {
-		row = a.db.QueryRowContext(ctx, readMessageBase+` AND `+sharePredicateForMessage, messageID, access.Mailbox.ID, access.ShareID, access.ShareID, boolInt(access.IncludeStarred))
+		row = a.db.QueryRowContext(ctx, readMessageCustom, messageID, access.Mailbox.ID, access.ShareID, access.ShareID, boolInt(access.IncludeStarred))
 	}
 	var count int
 	_ = row.Scan(&count)

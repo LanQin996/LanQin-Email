@@ -2550,11 +2550,13 @@ func (a *App) messageByID(ctx context.Context, id string, includeBody bool) (*Ma
 	const selectPrefix = `SELECT m.id,COALESCE(m.mailbox_id,''),COALESCE(m.recipient_addr,''),COALESCE(m.folder_id,''),COALESCE(f.name,'Unregistered'),m.message_uid,m.imap_uid,m.imap_modseq,m.message_id,COALESCE(m.thread_id,''),m.subject,m.from_addr,COALESCE(m.from_name,''),m.to_addrs,m.cc_addrs,m.bcc_addrs,m.sent_at,m.received_at,m.snippet,`
 	const selectSuffix = `,m.is_read,m.is_starred,m.has_attachments,m.size_bytes,COALESCE(m.auth_results,''),COALESCE(m.auth_spf,'unknown'),COALESCE(m.auth_dkim,'unknown'),COALESCE(m.auth_dmarc,'unknown'),COALESCE(m.received_spf,'')
 		FROM messages m LEFT JOIN folders f ON f.id=m.folder_id WHERE m.id=?`
+	const selectFull = selectPrefix + `m.body_text,m.body_html` + selectSuffix
+	const selectMetadata = selectPrefix + `'' AS body_text, '' AS body_html` + selectSuffix
 	var row *sql.Row
 	if includeBody {
-		row = a.db.QueryRowContext(ctx, selectPrefix+`m.body_text,m.body_html`+selectSuffix, id)
+		row = a.db.QueryRowContext(ctx, selectFull, id)
 	} else {
-		row = a.db.QueryRowContext(ctx, selectPrefix+`'' AS body_text, '' AS body_html`+selectSuffix, id)
+		row = a.db.QueryRowContext(ctx, selectMetadata, id)
 	}
 	msg, err := scanMessageFull(row, includeBody)
 	if err != nil {
