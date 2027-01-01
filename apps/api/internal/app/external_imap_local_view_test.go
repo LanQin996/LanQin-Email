@@ -26,6 +26,8 @@ func TestLocalExternalIMAPMessagesAreHiddenFromMailboxAndVisibleInAccount(t *tes
 		ExternalIMAPSecretKey:         "test-secret",
 		ExternalIMAPAllowPrivateHosts: true,
 	})
+	mockMailImages(a)
+	a.externalIMAP = &imageIMAP{}
 	ts := httptest.NewServer(a.Router())
 	defer ts.Close()
 	admin := &testClient{t: t, server: ts}
@@ -63,6 +65,7 @@ func TestLocalExternalIMAPMessagesAreHiddenFromMailboxAndVisibleInAccount(t *tes
 	external.FolderID = inboxID
 	external.RecipientAddr = "remote@example.test"
 	external.IsRead = true
+	external.BodyHTML = imageTestHTML
 	messageID, err := a.insertMessage(t.Context(), external, attachments)
 	if err != nil {
 		t.Fatal(err)
@@ -149,4 +152,11 @@ func TestLocalExternalIMAPMessagesAreHiddenFromMailboxAndVisibleInAccount(t *tes
 	if err := a.db.QueryRow(`SELECT is_read FROM messages WHERE id=?`, messageID).Scan(&isRead); err != nil || isRead != 0 {
 		t.Fatalf("local read state=%d err=%v", isRead, err)
 	}
+	externalPath := "/api/mail/external-accounts/" + accountID + "/messages/"
+	checkMailImage(t, admin, "/api/mail/messages/"+messageID, imageTestSource, 404)
+	checkMailImage(t, admin, externalPath+messageID, imageTestSource, 200)
+	if _, err := a.db.Exec("UPDATE external_imap_accounts SET storage_mode=? WHERE id=?", externalIMAPStorageRemote, accountID); err != nil {
+		t.Fatal(err)
+	}
+	checkMailImage(t, admin, externalPath+encodeExternalRemoteID("INBOX", 1), imageTestSource, 200)
 }

@@ -590,6 +590,7 @@ func TestAuthAdminAndLocalDeliveryFlow(t *testing.T) {
 
 func TestMailboxSharingCustomScopeIsReadOnlyAndRevocable(t *testing.T) {
 	a := newTestApp(t)
+	mockMailImages(a)
 	ts := httptest.NewServer(a.Router())
 	defer ts.Close()
 	admin := &testClient{t: t, server: ts}
@@ -719,6 +720,16 @@ func TestMailboxSharingCustomScopeIsReadOnlyAndRevocable(t *testing.T) {
 	if code := target.do("GET", "/api/mail/messages/"+privateMessage.ID+"?markRead=0", nil, nil); code != http.StatusNotFound {
 		t.Fatalf("private detail should be hidden, code=%d", code)
 	}
+	if _, err := a.db.Exec("UPDATE messages SET body_html=? WHERE id IN (?,?)", imageTestHTML, archivedMessage.ID, privateMessage.ID); err != nil {
+		t.Fatal(err)
+	}
+	archivedPath := "/api/mail/messages/" + archivedMessage.ID
+	checkMailImage(t, &testClient{t: t, server: ts}, archivedPath, imageTestSource, 401)
+	checkMailImage(t, target, archivedPath, imageTestSource, 200)
+	checkMailImage(t, target, archivedPath, imageTestSource+"extra", 404)
+	checkMailImage(t, target, "/api/mail/messages/"+privateMessage.ID, imageTestSource, 404)
+	checkMailImage(t, admin, "/api/admin/messages/"+archivedMessage.ID, imageTestSource, 200)
+	checkMailImage(t, target, "/api/admin/messages/"+archivedMessage.ID, imageTestSource, 403)
 	if code := target.do("POST", "/api/mail/messages/"+archivedMessage.ID+"/mark-read", map[string]bool{"read": true}, nil); code != http.StatusNotFound {
 		t.Fatalf("shared mailbox mutation should be denied, code=%d", code)
 	}
@@ -811,6 +822,7 @@ func TestMailboxSharingCustomScopeIsReadOnlyAndRevocable(t *testing.T) {
 	if code := target.do("GET", "/api/mail/messages/"+archivedMessage.ID+"?markRead=0", nil, nil); code != http.StatusNotFound {
 		t.Fatalf("expired share should be inaccessible, code=%d", code)
 	}
+	checkMailImage(t, target, archivedPath, imageTestSource, 404)
 	if code := owner.do("POST", "/api/me/mailbox-shares/"+share.ID, map[string]any{
 		"scope": "custom", "folderIds": []string{archiveFolderID}, "labelIds": []string{}, "includeStarred": false,
 		"allowAttachments": true, "expiresInDays": 7, "version": ownerShares.Items[0].Version,

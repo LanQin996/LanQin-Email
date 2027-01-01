@@ -133,6 +133,34 @@ export const exactTranslations: Record<string, Translation> = {
     en: "Online preview is not available for this format",
   },
   支持预览: { "zh-TW": "支援預覽", en: "Preview available" },
+  "PDF 预览": { "zh-TW": "PDF 預覽", en: "PDF preview" },
+  放大: { "zh-TW": "放大", en: "Zoom in" },
+  缩小: { "zh-TW": "縮小", en: "Zoom out" },
+  适合页宽: { "zh-TW": "符合頁寬", en: "Fit to width" },
+  "PDF 页面无法显示，请下载后查看。": {
+    "zh-TW": "無法顯示 PDF 頁面，請下載後檢視。",
+    en: "Unable to display this PDF page. Download the file to view it.",
+  },
+  "PDF 打开密码": { "zh-TW": "PDF 開啟密碼", en: "PDF password" },
+  "打开 PDF": { "zh-TW": "開啟 PDF", en: "Open PDF" },
+  "PDF 密码错误，请重试。": {
+    "zh-TW": "PDF 密碼錯誤，請重試。",
+    en: "Incorrect PDF password. Try again.",
+  },
+  "图片尺寸过大，请下载后查看。": {
+    "zh-TW": "圖片尺寸過大，請下載後檢視。",
+    en: "Image dimensions are too large. Download the file to view it.",
+  },
+  "HTTP 图片未经加密，加载可能向发件人透露邮件已打开。": {
+    "zh-TW": "HTTP 圖片未經加密，載入可能讓寄件者知道郵件已開啟。",
+    en: "HTTP images are unencrypted. Loading them may tell the sender you opened this email.",
+  },
+  "部分图片加载失败或超过限制。": {
+    "zh-TW": "部分圖片載入失敗或超過限制。",
+    en: "Some images could not be loaded or exceeded the limits.",
+  },
+  "正在加载图片…": { "zh-TW": "正在載入圖片…", en: "Loading images…" },
+  "加载 HTTP 图片": { "zh-TW": "載入 HTTP 圖片", en: "Load HTTP images" },
   "附件仅在当前浏览器预览，不发送至第三方服务。": {
     "zh-TW": "附件僅在目前瀏覽器預覽，不傳送至第三方服務。",
     en: "Attachments are previewed in this browser only, without sending them to third-party services.",

@@ -48,6 +48,13 @@ func publicIP(ip netip.Addr) bool {
 
 type lookupIP func(context.Context, string, string) ([]net.IP, error)
 
+// DialPublicContext always enforces the public-only policy, independently of
+// deployment-specific backup exceptions.
+func DialPublicContext(ctx context.Context, network, address string) (net.Conn, error) {
+	dialer := &net.Dialer{Timeout: 4 * time.Second}
+	return publicDial(ctx, network, address, net.DefaultResolver.LookupIP, dialer.DialContext)
+}
+
 // Resolve once per connection, validate ALL answers, then dial the validated IP
 // directly. Never re-resolve the hostname between validation and dialing.
 func publicDial(ctx context.Context, network, address string, lookup lookupIP, dial func(context.Context, string, string) (net.Conn, error)) (net.Conn, error) {

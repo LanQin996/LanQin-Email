@@ -4,3 +4,6 @@ deploy/**/sync-dkim.sh text eol=lf
 
 # Keep frontend source line endings consistent with Prettier on every platform.
 apps/web/src/** text eol=lf
+
+# Preserve PDF test fixtures byte-for-byte, including fixed-width xref records.
+apps/web/scripts/fixtures/*.pdf binary

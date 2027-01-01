@@ -99,6 +99,7 @@ import {
   type AdminSection as Section,
 } from "@/components/admin-config"
 import { MailHtmlFrame } from "@/components/mail-html-frame"
+import { MailAttachment } from "@/components/mail-attachment"
 import { useMe } from "@/hooks/use-me"
 import { useToast } from "@/hooks/use-toast"
 import { hasAnyPermission, hasPermission } from "@/lib/permissions"
@@ -3921,10 +3922,14 @@ function AdminMessageDialog({
   onOpenChange: (open: boolean) => void
 }) {
   useUiLanguage()
+  const canDownloadAttachments = hasPermission(useMe().data?.user, "admin.messages.attachments")
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[86vh] overflow-y-auto sm:max-w-4xl">
+      <DialogContent
+        aria-describedby={undefined}
+        className="max-h-[86vh] overflow-y-auto sm:max-w-4xl"
+      >
         <DialogHeader>
           <DialogTitle>
             {loading ? uiText("加载中...") : message?.subject || uiText("邮件详情")}
@@ -3948,6 +3953,7 @@ function AdminMessageDialog({
             </div>
             <div className="overflow-hidden rounded-lg border">
               <MailHtmlFrame
+                imageEndpoint={`/api/admin/messages/${encodeURIComponent(message.id)}/remote-images`}
                 bodyHtml={message.bodyHtml}
                 bodyText={message.bodyText || message.snippet}
               />
@@ -3957,16 +3963,13 @@ function AdminMessageDialog({
                 <div className="mb-3 font-medium">{uiText("附件")}</div>
                 <div className="space-y-2">
                   {message.attachments.map((attachment) => (
-                    <a
-                      className="flex items-center justify-between rounded-md border p-3 text-sm hover:bg-accent"
-                      href={`/api/admin/attachments/${attachment.id}`}
-                      key={attachment.id}
-                    >
-                      <span className="truncate">{attachment.filename}</span>
-                      <span className="text-muted-foreground">
-                        {formatBytes(attachment.sizeBytes)}
-                      </span>
-                    </a>
+                    <MailAttachment
+                      key={`${message.id}-${attachment.id}`}
+                      {...attachment}
+                      href={`/api/admin/attachments/${encodeURIComponent(attachment.id)}`}
+                      allowed={canDownloadAttachments}
+                      sizeLabel={formatBytes(attachment.sizeBytes)}
+                    />
                   ))}
                 </div>
               </div>

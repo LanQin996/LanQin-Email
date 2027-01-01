@@ -60,12 +60,51 @@ export function escapeHtml(value: string) {
     .replace(/'/g, "&#39;")
 }
 
+// Parse in a document with no browsing context: even detached <img> nodes in
+// the live document can start requests before the sanitizer sees the URL.
+function prepareMailImages(html: string) {
+  const sources: string[] = []
+  if (!/<(?:img|source)\b/i.test(html)) return { html, sources }
+  const doc = document.implementation.createHTMLDocument("")
+  doc.documentElement.innerHTML = html
+  doc.querySelectorAll("[data-mail-image], [srcset]").forEach((element) => {
+    element.removeAttribute("data-mail-image")
+    if (/(?:^|[\s,])http:/i.test(element.getAttribute("srcset") || ""))
+      element.removeAttribute("srcset")
+  })
+  const indices = new Map<string, number>()
+  for (const image of Array.from(doc.images)) {
+    const src = image.getAttribute("src")?.trim() || ""
+    if (src.startsWith("//")) {
+      image.setAttribute("src", "https:" + src)
+    } else if (/^http:/i.test(src.replace(/[\t\r\n]/g, ""))) {
+      image.removeAttribute("srcset")
+      image.removeAttribute("src")
+      if (!indices.has(src)) {
+        indices.set(src, sources.length)
+        sources.push(src)
+      }
+      image.setAttribute("data-mail-image", String(indices.get(src)))
+    }
+  }
+  return {
+    html:
+      /<(?:html|body|head)[\s>]/i.test(html) || doc.head.childElementCount
+        ? doc.documentElement.outerHTML
+        : doc.body.innerHTML,
+    sources,
+  }
+}
+
 export function buildMailFrameSrcDoc(
   bodyHtml: string,
   bodyText: string,
-  language: Language = "zh-CN"
+  language: Language = "zh-CN",
+  sources?: string[]
 ) {
-  const rawBody = bodyHtml.trim() ? bodyHtml : `<pre>${escapeHtml(bodyText || "")}</pre>`
+  const prepared = prepareMailImages(bodyHtml)
+  sources?.push(...prepared.sources)
+  const rawBody = bodyHtml.trim() ? prepared.html : `<pre>${escapeHtml(bodyText || "")}</pre>`
   const sanitized = foldMailQuotes(
     DOMPurify.sanitize(rawBody, {
       ADD_ATTR: [
@@ -114,8 +153,9 @@ ${mailFrameBaseStyle(!bodyHtml.trim())}
 // may be the actual message). Legacy replies used plain paragraphs with `>`.
 function foldMailQuotes(html: string, language: Language) {
   const wholeDocument = /<html[\s>]|<body[\s>]/i.test(html)
-  const doc = new DOMParser().parseFromString(html, "text/html")
-  if (!wholeDocument) doc.body.innerHTML = html
+  const doc = document.implementation.createHTMLDocument("")
+  if (wholeDocument) doc.documentElement.innerHTML = html
+  else doc.body.innerHTML = html
   const header =
     /^----- 原始邮件 -----\nFrom: [^\n]*\nTo: [^\n]*\nDate: [^\n]*\nSubject: [^\n]*(?:\n|$)/
   const fold = (quote: Element) => {
@@ -198,9 +238,9 @@ export function htmlContainsMeaningfulContent(html: string) {
   )
 }
 
-function stripHtml(html: string) {
-  const div = document.createElement("div")
-  div.innerHTML = DOMPurify.sanitize(html)
+export function stripHtml(html: string) {
+  const div = document.implementation.createHTMLDocument("").body
+  div.innerHTML = DOMPurify.sanitize(prepareMailImages(html).html)
   div.querySelectorAll("br").forEach((node) => node.replaceWith("\n"))
   div
     .querySelectorAll("p, div, blockquote, pre, li, tr, h1, h2, h3, h4, h5, h6")

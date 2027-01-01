@@ -15,7 +15,6 @@ import { errorMessage } from "@/lib/ui-errors"
 import { LanguageSelector } from "@/components/language-selector"
 
 import * as React from "react"
-import DOMPurify from "dompurify"
 import {
   type InfiniteData,
   useInfiniteQuery,
@@ -171,6 +170,7 @@ import {
   plainTextToHtmlFragment,
   quotedComposerValue,
   sanitizeComposerHtml,
+  stripHtml,
   withPrefix,
   type ComposerValue,
 } from "@/components/mail-content"
@@ -201,7 +201,7 @@ import {
   SidebarProvider,
 } from "@/components/ui/sidebar"
 import { MailHtmlFrame } from "@/components/mail-html-frame"
-import { MailAttachment } from "@/components/mail-attachment"
+import { AttachmentPreviewScope, MailAttachment } from "@/components/mail-attachment"
 import { useMe } from "@/hooks/use-me"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useToast } from "@/hooks/use-toast"
@@ -2792,7 +2792,7 @@ export function MailPage() {
     onSidebarToggle: setSidebarCollapsed,
   }
 
-  return (
+  const workspace = (
     <div className="h-svh overflow-hidden bg-background">
       <SidebarProvider className="h-full min-h-0 w-full flex-col">
         {isMobile ? (
@@ -2999,6 +2999,21 @@ export function MailPage() {
       />
     </div>
   )
+  const previewItems =
+    selected &&
+    selected.id === selectedId &&
+    canReadMail &&
+    canAccessMail &&
+    canDownloadAttachments &&
+    (mailView !== "external" || externalImapEnabled)
+      ? selected.attachments?.map((item) => ({
+          ...item,
+          href: attachmentHref(selected, item.id),
+          allowed: true,
+          sizeLabel: formatBytes(item.sizeBytes),
+        }))
+      : undefined
+  return <AttachmentPreviewScope items={previewItems ?? []}>{workspace}</AttachmentPreviewScope>
 }
 
 const frontPrimaryFolders = ["Inbox", "Sent", "Drafts", "Archive"]
@@ -5118,14 +5133,15 @@ function TranslatableMailBody({ message, language }: { message: MailMessage; lan
           </div>
         </div>
       )}
-      {translatedText && showTranslated ? (
-        <MailHtmlFrame
-          bodyHtml={translatedMessage.bodyHtml}
-          bodyText={translatedMessage.bodyText}
-        />
-      ) : (
-        <MailHtmlFrame bodyHtml={message.bodyHtml} bodyText={message.bodyText} />
-      )}
+      <MailHtmlFrame
+        imageEndpoint={
+          message.externalAccountId
+            ? `/api/mail/external-accounts/${encodeURIComponent(message.externalAccountId)}/messages/${encodeURIComponent(message.id)}/remote-images`
+            : `/api/mail/messages/${encodeURIComponent(message.id)}/remote-images`
+        }
+        bodyHtml={translatedText && showTranslated ? translatedMessage.bodyHtml : message.bodyHtml}
+        bodyText={translatedText && showTranslated ? translatedMessage.bodyText : message.bodyText}
+      />
     </>
   )
 }
@@ -7941,11 +7957,6 @@ function quoteMessage(message: MailMessage) {
   const body = message.bodyText || htmlComposerValue(message.bodyHtml || message.snippet || "").text
   const headers = `----- 原始邮件 -----\nFrom: ${senderTitle(message)}\nTo: ${message.to.join(", ")}\nDate: ${formatDateTime(message.receivedAt, "zh-CN")}\nSubject: ${message.subject}`
   return quotedComposerValue(headers, body)
-}
-function stripHtml(html: string) {
-  const div = document.createElement("div")
-  div.innerHTML = DOMPurify.sanitize(html)
-  return div.textContent || div.innerText || ""
 }
 function attachmentLimitBytes(limits?: PermissionLimits) {
   const mb = limits?.maxAttachmentMb || 0

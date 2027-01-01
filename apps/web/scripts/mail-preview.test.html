@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Mail preview regression tests</title>
+  <pre id="results">Running…</pre>
+  <div id="preview"></div>
+  <!-- Open /scripts/mail-preview.test.html on the Vite dev server. No mailbox needed. -->
+  <script type="module">
+    import React from "react"
+    import { createRoot } from "react-dom/client"
+    import { MailAttachment } from "../src/components/mail-attachment.tsx"
+    import { MailHtmlFrame } from "../src/components/mail-html-frame.tsx"
+    import lockedUrl from "./fixtures/locked.pdf?url&no-inline"
+    import { getInitialLanguage, setStoredLanguage } from "../src/lib/language.tsx"
+    import "../src/index.css"
+
+    function twoPages() {
+      const objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>",
+      ]
+      for (const color of ["0 1 0", "1 0 0"]) {
+        const ops = color + " rg 0 0 300 400 re f\n"
+        objects.push(
+          `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] /Resources << >> /Contents ${objects.length + 2} 0 R >>`,
+          `<< /Length ${ops.length} >>\nstream\n${ops}endstream`
+        )
+      }
+      let file = "%PDF-1.4\n"
+      let xref = "xref\n0 7\n0000000000 65535 f \n"
+      objects.forEach((obj, i) => {
+        xref += String(file.length).padStart(10, "0") + " 00000 n \n"
+        file += `${i + 1} 0 obj\n${obj}\nendobj\n`
+      })
+      return file + xref + `trailer\n<< /Root 1 0 R /Size 7 >>\nstartxref\n${file.length}\n%%EOF\n`
+    }
+
+    const root = createRoot(document.getElementById("preview"))
+    const originalLanguage = getInitialLanguage()
+    const originalFetch = window.fetch
+    const log = []
+    async function check(label, test) {
+      const stop = Date.now() + 10000
+      while (!test()) {
+        if (Date.now() > stop) throw new Error(label)
+        await new Promise((resolve) => setTimeout(resolve, 40))
+      }
+      log.push("PASS " + label)
+    }
+    const pixel = (channel) => {
+      const canvas = document.querySelector("canvas")
+      return (
+        canvas &&
+        canvas.getBoundingClientRect().width > 0 &&
+        canvas.getContext("2d").getImageData(10, 10, 1, 1).data[channel] > 240 &&
+        canvas.getContext("2d").getImageData(10, 10, 1, 1).data[1 - channel] < 10
+      )
+    }
+    const button = (label) =>
+      Array.from(document.querySelectorAll("button")).find((el) => el.textContent === label)
+    const attachment = {
+      filename: "two.PDF",
+      contentType: "application/octet-stream",
+      sizeBytes: 0,
+      sizeLabel: "PDF",
+      href: "/fixture/pdf",
+      allowed: true,
+    }
+    let requested = false
+    let lockedRequests = 0
+    try {
+      setStoredLanguage("en")
+      window.fetch = async (url, init) => {
+        if (url === "/fixture/pdf") return new Response(twoPages())
+        if (url === "/fixture/locked") {
+          lockedRequests++
+          return originalFetch(lockedUrl, init)
+        }
+        if (url === "/fixture/broken") return new Response("%PDF-1.4\ninvalid")
+        if (url !== "/fixture/images") return originalFetch(url, init)
+        requested = true
+        if (JSON.parse(init.body).sources.join() !== "http://example.invalid/img?a=1&b=2")
+          throw new Error("image selection")
+        return Response.json([
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        ])
+      }
+      root.render(
+        React.createElement(MailHtmlFrame, {
+          bodyHtml: '<img src="http://example.invalid/img?a=1&amp;b=2" onerror="alert(1)">',
+          imageEndpoint: "/fixture/images",
+        })
+      )
+      const img = () => document.querySelector("iframe")?.contentDocument?.querySelector("img")
+      await check(
+        "HTTP image opt-in",
+        () => img() && !img().hasAttribute("src") && !img().hasAttribute("onerror") && !requested
+      )
+      button("Load HTTP images").click()
+      await check("proxied image decoded", () => img()?.naturalWidth === 1)
+      root.render(
+        React.createElement(MailHtmlFrame, {
+          bodyHtml: '<img src="http://example.invalid/another">',
+          imageEndpoint: "/fixture/another",
+        })
+      )
+      await check(
+        "same layout never reuses a previous image",
+        () => img() && !img().hasAttribute("src") && button("Load HTTP images")
+      )
+      root.render(React.createElement(MailAttachment, attachment))
+      await check("generic PDF MIME", () => button("two.PDF"))
+      button("two.PDF").click()
+      await check("green first page", () => pixel(1))
+      document.querySelector('[aria-label="Next page"]').click()
+      await check("red second page", () => pixel(0))
+      document.querySelector('[aria-label="Zoom in"]').click()
+      await check("zoom", () => button("125%") && pixel(0))
+      const locked = { ...attachment, filename: "locked.pdf", href: "/fixture/locked" }
+      root.render(React.createElement(MailAttachment, locked))
+      await check("switch to protected PDF", () => button("locked.pdf"))
+      button("locked.pdf").click()
+      const password = () => document.querySelector('[role="dialog"] input[type="password"]')
+      await check(
+        "request a password before rendering",
+        () => password() && !document.querySelector("canvas")
+      )
+      password().value = "wrong"
+      button("Open PDF").click()
+      await check(
+        "wrong password clears input",
+        () =>
+          password()?.value === "" &&
+          document.querySelector('[role="alert"]')?.textContent.includes("Incorrect PDF")
+      )
+      setStoredLanguage("zh-TW")
+      await check("password error follows language", () =>
+        document.querySelector('[role="alert"]')?.textContent.includes("密碼錯誤")
+      )
+      setStoredLanguage("en")
+      await check("retry available", () => button("Open PDF"))
+      // Synthetic AES-256 fixture: both spaces are part of the password.
+      password().value = " test only "
+      password().form.requestSubmit()
+      await check(
+        "unlock without fetching again",
+        () => !password() && pixel(1) && lockedRequests === 1
+      )
+      document.querySelector('[aria-label="Next page"]').click()
+      await check("unlocked second page", () => pixel(0))
+      button("Close").click()
+      await check("close protected PDF", () => !document.querySelector('[role="dialog"]'))
+      button("locked.pdf").click()
+      await check(
+        "reopen requires password",
+        () => password()?.value === "" && !document.querySelector("canvas")
+      )
+      root.render(React.createElement(MailAttachment, { ...attachment, href: "/fixture/broken" }))
+      await check("switch closes preview", () => !document.querySelector('[role="dialog"]'))
+      button("two.PDF").click()
+      await check("invalid PDF", () =>
+        document.querySelector('[role="alert"]')?.textContent.includes("PDF")
+      )
+      setStoredLanguage("zh-TW")
+      await check("live error translation", () =>
+        document.querySelector('[role="alert"]')?.textContent.includes("無法")
+      )
+      setStoredLanguage("zh-CN")
+      await check("simplified error translation", () =>
+        document.querySelector('[role="alert"]')?.textContent.includes("无法")
+      )
+      root.render(React.createElement(MailAttachment, { ...attachment, allowed: false }))
+      await check("access revoked", () => !document.querySelector("button, a, canvas"))
+      document.documentElement.dataset.result = "passed"
+    } catch (error) {
+      log.push("FAIL " + error.message)
+      document.documentElement.dataset.result = "failed"
+    } finally {
+      document.getElementById("results").textContent = log.join("\n")
+      window.fetch = originalFetch
+      setStoredLanguage(originalLanguage)
+    }
+  </script>
+</html>

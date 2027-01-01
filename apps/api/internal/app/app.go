@@ -42,6 +42,8 @@ type App struct {
 	syncEventClients               map[chan struct{}]string
 	sseConnections                 map[string]int
 	externalIMAP                   externalIMAPClientFactory
+	mailImageTransport             http.RoundTripper
+	mailImageLimit                 mailImageLimiter
 	linuxDoOAuth                   linuxDoOAuthClient
 	telegramAPIBaseURL             string
 	messageSearchFTS               bool
@@ -91,6 +93,7 @@ func New(cfg Config, logger *slog.Logger) (*App, error) {
 
 	a := &App{cfg: cfg, siteTitleFallback: cfg.SiteTitle, db: db, log: logger, now: time.Now, policy: NewHTMLPolicy(), health: &appHealthState{}, maildirHealth: newMaildirSyncHealthTracker(), telegramAPIBaseURL: defaultTelegramAPIBaseURL, workerID: newID("worker")}
 	a.externalIMAP = a
+	a.mailImageTransport = newMailImageTransport()
 	a.backupWake = make(chan struct{}, 1)
 	a.backupRestoreRequests = make(chan backupRestoreExecution, 1)
 	a.backupDownloadFile = storage.Download
