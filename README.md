@@ -14,20 +14,41 @@
 
 LanQin Email is self-hosted webmail with a React and TypeScript client, a Go API, and a mail stack built on Postfix, Dovecot, and Rspamd. Use SQLite by default or deploy with PostgreSQL or MySQL.
 
-[Quick start](#quick-start) · [Deployment](./deploy/README.md) · [React themes](#react-themes) · [Open API](./docs/API.md) · [Encrypted backups](./docs/backup.md) · [Verification](#development-and-verification)
+[Quick start](#quick-start) · [Spam filtering](#spam-filtering) · [Deployment](./deploy/README.md) · [React themes](#react-themes) · [Open API](./docs/API.md) · [Encrypted backups](./docs/backup.md) · [Verification](#development-and-verification)
 
 Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 
 ## Features
 
 - **Webmail client**: multiple mailbox switching, folders, reading and composing messages, drafts, scheduled sending, attachments, search, labels, stars, move/delete, read/unread status.
+- **Attachment previews**: view images and multi-page PDFs in your browser. Enter a password to open an encrypted PDF. Files over 25 MB and unsupported formats remain available for download. Attachments are not sent to a third-party viewer.
+- **Sender avatars**: match brand icons to DKIM-verified sender domains. Super admins can upload custom icons, including static SVGs, or enable website icon caching under **System settings → Appearance & themes → Sender avatars**. Automatic website icon fetching is off by default.
 - **Mailbox enhancements**: contacts, signatures, inbox rules (including automatic forwarding after delivery), sender blacklist, mail statistics, archive read messages, empty Trash/Spam.
 - **Multi-domain / multi-mailbox**: domain management, DKIM key generation, DNS record display and checks, mailbox accounts, address aliases (delivery redirection, not inbox auto-forwarding), catch-all toggle.
 - **Accounts and permissions**: email/password login, Linux.do OAuth2 SSO, session management (changing the password revokes other sessions; an administrator password reset revokes every session and disables that user's API tokens), TOTP two-factor authentication (disabling it requires the current password), Cloudflare Turnstile, user self-service mailbox requests, permission groups/RBAC with per-group quotas for attachment size, send rate, and mailbox count.
 - **Mailbox access**: switch between local mailboxes, read-only shares and external IMAP accounts. External accounts can use local synchronization or direct remote access.
 - **Admin panel**: manage users, permissions, domains, mailboxes, aliases, messages, system settings and email templates. Preview and apply different React themes to webmail and administration.
-- **Mail service stack**: Postfix delivery, Dovecot IMAP/POP3, Rspamd anti-spam and DKIM signing, Maildir-to-SQLite sync.
+- **Mail service stack**: Postfix delivery, Rspamd scoring and DKIM signing, Dovecot Sieve filing, IMAP/POP3 access, and Maildir synchronization with the configured database.
 - **Deployment friendly**: default all-in-one single container, plus a multi-container stack for debugging Postfix/Dovecot/Rspamd.
+
+## Spam filtering
+
+Starting with [v1.7.1](./.github/release-notes/v1.7.1.md), the bundled mail stack sorts new inbound mail at delivery. It does not rescan existing messages or change how external IMAP servers classify mail. These defaults apply when no sender list or personal rule overrides delivery:
+
+| Score | Folder | Message warning |
+| --- | --- | --- |
+| Below 4 | Inbox | None |
+| 4 to below 6 | Inbox | Suspicious message |
+| 6 to below 15 | Spam | Spam |
+| 15 or higher | Spam | High-risk message |
+
+**Want to see the images?** Suspicious messages and mail in Spam block remote images by default. Choose **Show images once** above the message body to load supported images through the built-in proxy. Reopening the message blocks images again. No extra proxy or allowlist entry is needed. Tracking identifiers can still tell the sender you opened the message. Ordinary messages also let you load HTTP images on demand.
+
+**False positive?** Choose **Not spam** to move the message back to Inbox without training the classifier. Mail delivered directly to Spam does not trigger personal rule forwarding or Telegram notifications.
+
+**Super admins** can view current folder counts, adjust the filing threshold, and manage email and domain lists under **System settings → Anti-spam**. Blocklist entries take priority. Allowlist entries also require a DMARC pass. On the official Debian all-in-one image, enable **Manual Bayesian training** (off by default) to teach the classifier from local messages in **All mail** without moving them. Split deployments do not support manual training.
+
+> If Rspamd is unavailable, Postfix still accepts mail by default, but scanning, list matching, and automatic spam filing may not run. See the [configuration and verification guide](./deploy/README.md#本地收件反垃圾) (Chinese).
 
 ## UI Preview
 
@@ -126,6 +147,8 @@ The default admin email is `admin@lanqin.local`. For development, explicitly set
 
 ### Docker Deployment (single container)
 
+> **Upgrading to v1.7.0?** Back up configuration, the database, attachments, Maildir, and DKIM keys. Pause new traffic and drain the Postfix queue before recreating containers. For split deployments, update Compose and all six images together. Do not upgrade Dovecot first. The API now mounts Maildir read-write to restore messages. Review the [upgrade and rollback guide](./deploy/README.md#升级验收与回滚) (Chinese) before proceeding.
+
 A server only needs the Compose files and configuration under `deploy/`; building from source is not required:
 
 ```bash
@@ -155,7 +178,7 @@ To build the image locally from the full source repository:
 
 ```bash
 cd deploy
-cp .env.example .env
+if [ ! -e .env ]; then cp .env.example .env; fi
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
@@ -234,6 +257,8 @@ See [`deploy/.env.example`](./deploy/.env.example) for the full configuration. C
 | `LANQIN_SMTP_HOST` / `LANQIN_SMTP_PORT` | Webmail outbound SMTP | `127.0.0.1` / `25` |
 | `LANQIN_MAILDIR_ROOT` | Maildir root directory | `/var/mail/vhosts` |
 | `LANQIN_MAILDIR_SCAN_SECONDS` | Maildir incoming-message scan interval in seconds | `5` |
+| `LANQIN_LOCAL_SPAM_HEADERS` | Read local scores for message warnings. Disabling this does not disable delivery-time filing. | `true` for bundled and split deployments, `false` for a standalone API |
+| `LANQIN_SPAM_LEARNING` | Manual training starts off with `auto` and on with `true`. Both honor the saved admin setting. `false` forces training off. | `auto` with the bundled Debian all-in-one classifier |
 | `LANQIN_CATCH_ALL_ENABLED` | Whether unregistered recipient addresses go into all messages | `false` |
 | `LANQIN_USER_MAILBOX_APPLY_ENABLED` | Allow users to request mailboxes by themselves | `false` |
 | `LANQIN_EXTERNAL_IMAP_ENABLED` | Enable external IMAP access; also configurable in Admin > System Settings > External IMAP | `false` |
@@ -282,7 +307,7 @@ Each variant keeps Nginx, the API, Postfix, Dovecot, and Rspamd in the existing 
 
 Mail flow:
 
-1. **Receiving**: Postfix receives mail → Rspamd scores/marks it → Dovecot writes to Maildir → API worker syncs it into SQLite → Webmail displays it.
+1. **Receiving**: Postfix strips sender-supplied filing headers → Rspamd scores the message and records the local verdict → Dovecot LMTP uses Sieve to deliver to the appropriate Maildir folder → the API syncs it to the database → Webmail displays it.
 2. **Sending**: Webmail calls the API → API builds MIME → SMTP submits to Postfix or an external SMTP server → mail is delivered to the destination.
 3. **Local delivery**: In development, internal mailboxes can send directly into the recipient Inbox; if `LANQIN_SMTP_HOST` is not configured, external recipients are not actually delivered.
 4. **Third-party clients**: Connect with SMTP 465/587, IMAP 993, or POP3 995; in production, configure certificates that match `LANQIN_PUBLIC_HOSTNAME`.
@@ -306,7 +331,7 @@ pnpm --dir apps/web run check
 
 ## Production Notes
 
-- In production, always change the default admin password and protect `.env`, the SQLite database, Maildir, and DKIM private keys.
+- In production, change the default admin password. Protect and back up `.env`, the configured database, attachments, Maildir, DKIM private keys, spam policy, and training data.
 - The Web UI can sit behind host Nginx / aaPanel / an edge gateway, but SMTP/IMAP/POP3 certificates must be mounted separately for Postfix/Dovecot inside the container.
 - Cloud providers often block port 25 by default; if public email does not send or receive, first check ports, security groups, firewalls, and reverse DNS.
 - SQLite is suitable for single-node deployments; before multi-node deployment, migrate the database and adjust Postfix/Dovecot query configuration accordingly.

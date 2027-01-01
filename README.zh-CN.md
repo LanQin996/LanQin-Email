@@ -14,20 +14,41 @@
 
 LanQin Email 是一套可自托管的邮箱系统。前端使用 React 和 TypeScript，后端使用 Go，邮件服务由 Postfix、Dovecot 和 Rspamd 组成。默认使用 SQLite，也可选择 PostgreSQL 或 MySQL。
 
-[快速开始](#快速开始) · [部署指南](./deploy/README.md) · [React 主题](#react-主题) · [开放 API](./docs/API.md) · [加密备份](./docs/backup.md) · [开发与验证](#开发与验证)
+[快速开始](#快速开始) · [反垃圾](#反垃圾) · [部署指南](./deploy/README.md) · [React 主题](#react-主题) · [开放 API](./docs/API.md) · [加密备份](./docs/backup.md) · [开发与验证](#开发与验证)
 
 交流群组：[Telegram 群组](https://t.me/+EhII7MSyi3QwNDQ5)
 
 ## 功能特性
 
 - **Webmail 客户端**：多邮箱切换、文件夹、邮件读写、草稿、定时发送、附件、搜索、标签、星标、移动/删除、已读/未读。
+- **附件预览**：在浏览器中查看图片和多页 PDF，打开加密 PDF 时可直接输入密码。预览上限为 25 MB，超限或不支持的附件仍可下载，不发送给第三方预览服务。
+- **发件人头像**：按通过 DKIM 验证的发件域匹配品牌图标。超级管理员可在「系统设置 → 外观与主题 → 发件人头像」上传静态 SVG 等自定义图标，或开启网站图标缓存。自动获取网站图标默认关闭。
 - **邮箱增强**：联系人、签名、收件规则（包括收件后自动转发）、发件人黑名单、邮件统计、归档已读、清空回收站/垃圾邮件。
 - **多域名/多邮箱**：域名管理、DKIM 密钥生成、DNS 记录展示与检测、邮箱账号、地址别名投递（不是用户收件后的自动转发）、无人收件开关。
 - **账号与权限**：邮箱密码登录、Linux.do OAuth2 SSO、会话管理（改密码会撤销其他会话；管理员重置密码会撤销全部会话并停用该用户的 API Token）、TOTP 两步验证（关闭需验证当前密码）、Cloudflare Turnstile、用户自助申请邮箱、权限组/RBAC，并可按权限组限制附件大小、发信频率与邮箱数量。
 - **邮箱接入**：在本地邮箱、只读共享邮箱和外部 IMAP 账户间切换。外部账户可选择本地同步或远程直连。
 - **管理后台**：管理用户、权限组、域名、邮箱、别名、邮件及系统设置，配置邮件模板、测试 SMTP。邮箱前台和管理后台可以分别预览、应用 React 主题。
-- **邮件服务栈**：Postfix 投递、Dovecot IMAP/POP3、Rspamd 反垃圾与 DKIM 签名、Maildir 到 SQLite 同步。
+- **邮件服务栈**：Postfix 投递、Rspamd 评分与 DKIM 签名、Dovecot Sieve 自动分箱、IMAP/POP3 接入，支持将 Maildir 同步到所选数据库。
 - **部署友好**：默认 all-in-one 单容器，也提供多容器 stack 方便调试 Postfix/Dovecot/Rspamd。
+
+## 反垃圾
+
+从 [v1.7.1](./.github/release-notes/v1.7.1.md) 起，内置邮件服务在投递时对新入站邮件分箱，不重扫历史邮件，也不改变外部 IMAP 服务器的分类。以下是未命中名单或个人收件规则时的默认行为：
+
+| 评分 | 投递位置 | 阅读提示 |
+| --- | --- | --- |
+| 低于 4 分 | 收件箱 | 正常显示 |
+| 4 分至不足 6 分 | 收件箱 | 可疑邮件 |
+| 6 分至不足 15 分 | 垃圾邮件 | 垃圾邮件 |
+| 15 分及以上 | 垃圾邮件 | 高风险邮件 |
+
+**只想看图片？** 可疑邮件和垃圾邮件默认拦截远程图片。点击正文上方的「仅本次显示图片」，本站会代理加载支持的图片，重新打开邮件后恢复拦截。无需配置额外代理，也不会将发件人加入白名单。图片中的跟踪标识仍可能让发件人知道你打开了邮件。普通邮件中的 HTTP 图片也可按需加载。
+
+**邮件被误判？** 在垃圾箱点击「不是垃圾邮件」即可移回收件箱，不会自动训练模型。直接投到垃圾箱的邮件不触发个人收件规则转发或 Telegram 通知。
+
+**超级管理员**可在「系统设置 → 反垃圾」查看当前邮件数量，调整分箱阈值和邮箱或域名黑白名单。黑名单优先，白名单还需通过 DMARC 验证。官方 Debian 单容器支持手动贝叶斯学习，默认关闭；开启后可在「全部邮件」中将本地样本标为正常或垃圾供模型学习，不移动原件。分离部署暂不支持手动学习。
+
+> 若 Rspamd 不可用，默认仍接收邮件，但本次扫描、名单匹配和自动分箱可能不会执行。详见[反垃圾配置与验收](./deploy/README.md#本地收件反垃圾)。
 
 ## 界面预览
 
@@ -126,6 +147,8 @@ pnpm run dev
 
 ### Docker 部署（单容器）
 
+> **从旧版升级到 v1.7.0**：先备份配置、数据库、附件、Maildir 和 DKIM 密钥，暂停新收发并确认 Postfix 队列已排空，再重建容器。分离部署需同步更新 Compose 和全部六个镜像，不能先单独升级 Dovecot。API 的 Maildir 挂载已改为读写，以支持恢复邮件。请先阅读[升级与回滚说明](./deploy/README.md#升级验收与回滚)。
+
 服务器只需要 `deploy/` 下的 Compose 文件和配置，不需要源码构建：
 
 ```bash
@@ -155,7 +178,7 @@ docker compose down
 
 ```bash
 cd deploy
-cp .env.example .env
+if [ ! -e .env ]; then cp .env.example .env; fi
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
@@ -232,6 +255,8 @@ SMTP 每日额度按**收件人数**扣减，一封发给 10 个地址的邮件�
 | `LANQIN_SMTP_HOST` / `LANQIN_SMTP_PORT` | Webmail 发信 SMTP | `127.0.0.1` / `25` |
 | `LANQIN_MAILDIR_ROOT` | Maildir 根目录 | `/var/mail/vhosts` |
 | `LANQIN_MAILDIR_SCAN_SECONDS` | Maildir 收件扫描间隔（秒） | `5` |
+| `LANQIN_LOCAL_SPAM_HEADERS` | 读取本站评分用于风险提示，关闭不会停用投递分箱 | 单容器和分离部署为 `true`，独立 API 为 `false` |
+| `LANQIN_SPAM_LEARNING` | 手动贝叶斯学习：`auto` 初始关闭，`true` 初始开启，均优先使用后台已保存的选择；`false` 强制禁用 | 官方 Debian 单容器内置分类器为 `auto` |
 | `LANQIN_CATCH_ALL_ENABLED` | 未注册收件地址是否进入全部邮件 | `false` |
 | `LANQIN_USER_MAILBOX_APPLY_ENABLED` | 是否允许用户自助申请邮箱 | `false` |
 | `LANQIN_EXTERNAL_IMAP_ENABLED` | 是否启用外部 IMAP 接入；也可在后台“系统设置 > 外部 IMAP”配置 | `false` |
@@ -265,7 +290,7 @@ SMTP 每日额度按**收件人数**扣减，一封发给 10 个地址的邮件�
 
 邮件流转：
 
-1. **收件**：Postfix 接收邮件 → Rspamd 评分/标记 → Dovecot 写入 Maildir → API worker 同步到 SQLite → Webmail 展示。
+1. **收件**：Postfix 清除来信自带的分箱标记 → Rspamd 评分并写入本站判定 → Dovecot LMTP 通过 Sieve 将邮件投到对应的 Maildir 文件夹 → API 同步到数据库 → Webmail 展示。
 2. **发件**：Webmail 调用 API → API 构造 MIME → SMTP 提交给 Postfix 或外部 SMTP → 投递到目标地址。
 3. **本地投递**：开发环境中，系统内邮箱互发可直接写入对方 Inbox；未配置 `LANQIN_SMTP_HOST` 时不会真正投递外部收件人。
 4. **第三方客户端**：可通过 SMTP 465/587、IMAP 993、POP3 995 连接；生产环境请配置匹配 `LANQIN_PUBLIC_HOSTNAME` 的证书。
@@ -289,7 +314,7 @@ pnpm --dir apps/web run check
 
 ## 生产注意事项
 
-- 生产环境必须修改默认管理员密码，并妥善保管 `.env`、SQLite 数据库、Maildir 与 DKIM 私钥。
+- 生产环境必须修改默认管理员密码，妥善保管并备份 `.env`、所选数据库、附件、Maildir、DKIM 私钥、反垃圾策略和学习数据。
 - Web 可放在宿主机 Nginx/宝塔/边缘网关后，但 SMTP/IMAP/POP3 证书需要单独挂载给容器内 Postfix/Dovecot。
 - 云厂商常默认封禁 25 端口；无法收发公网邮件时先检查端口、安全组、防火墙与反向 DNS。
 - SQLite 适合单机部署；多节点部署前需要迁移数据库，并同步调整 Postfix/Dovecot 查询配置。
