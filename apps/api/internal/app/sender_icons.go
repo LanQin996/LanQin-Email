@@ -72,7 +72,7 @@ func autoIconDomain(domain string) bool {
 func (a *App) readSenderIcons(ctx context.Context) (senderIconSettings, error) {
 	cfg := senderIconSettings{Policy: senderIconPolicy{Enabled: true, Builtin: true, Colors: true, Days: 30, RetryHours: 24}, Custom: make(map[string]customSenderIcon)}
 	var value string
-	err := a.db.QueryRowContext(ctx, "SELECT value FROM system_settings WHERE "+keyColumnSQL(a.cfg.DBDriver)+"=?", senderIconSetting).Scan(&value)
+	err := readSystemSetting(ctx, a.db, a.cfg.DBDriver, senderIconSetting).Scan(&value)
 	if errors.Is(err, sql.ErrNoRows) {
 		return cfg, nil
 	}
@@ -90,7 +90,6 @@ func (p senderIconPolicy) valid() bool {
 }
 
 func (a *App) saveSenderIcons(ctx context.Context, cfg *senderIconSettings) error {
-	key := keyColumnSQL(a.cfg.DBDriver)
 	prev := cfg.Revision
 	cfg.Revision = newID("avatars")
 	encoded, err := json.Marshal(cfg)
@@ -99,11 +98,10 @@ func (a *App) saveSenderIcons(ctx context.Context, cfg *senderIconSettings) erro
 	}
 	var result sql.Result
 	if prev == "" {
-		query := insertIgnoreSQL(a.cfg.DBDriver, "INSERT INTO system_settings("+key+",value,updated_at) VALUES(?,?,?)", "("+key+")")
-		result, err = a.db.ExecContext(ctx, query, senderIconSetting, string(encoded), a.now().UTC().Format(time.RFC3339Nano))
+		result, err = insertSystemSettingIfAbsent(ctx, a.db, a.cfg.DBDriver, senderIconSetting, string(encoded), a.now().UTC().Format(time.RFC3339Nano))
 	} else {
 		var current string
-		err = a.db.QueryRowContext(ctx, "SELECT value FROM system_settings WHERE "+key+"=?", senderIconSetting).Scan(&current)
+		err = readSystemSetting(ctx, a.db, a.cfg.DBDriver, senderIconSetting).Scan(&current)
 		if err != nil {
 			return err
 		}
@@ -113,7 +111,7 @@ func (a *App) saveSenderIcons(ctx context.Context, cfg *senderIconSettings) erro
 		if json.Unmarshal([]byte(current), &stored) != nil || stored.Revision != prev {
 			return errIconConflict
 		}
-		result, err = a.db.ExecContext(ctx, "UPDATE system_settings SET value=?,updated_at=? WHERE "+key+"=? AND value=?", string(encoded), a.now().UTC().Format(time.RFC3339Nano), senderIconSetting, current)
+		result, err = updateSystemSettingCAS(ctx, a.db, a.cfg.DBDriver, senderIconSetting, string(encoded), a.now().UTC().Format(time.RFC3339Nano), current)
 	}
 	if err != nil {
 		return err
