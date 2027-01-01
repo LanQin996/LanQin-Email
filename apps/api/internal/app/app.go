@@ -887,6 +887,10 @@ func (a *App) migrate(ctx context.Context) error {
 	if err := a.migrateMessageThreads(ctx); err != nil {
 		return err
 	}
+	// Wait until the thread column exists on legacy SQLite databases.
+	if err := ensureMailboxReadIndexes(ctx, a.db, databaseDriverSQLite); err != nil {
+		return err
+	}
 	if err := a.migrateIMAPMetadata(ctx); err != nil {
 		return err
 	}

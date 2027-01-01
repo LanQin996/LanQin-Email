@@ -583,11 +583,6 @@ func (a *App) respondMailMessageListInternal(w http.ResponseWriter, r *http.Requ
 	}
 	countWhere := where
 	countArgs := append([]any(nil), args...)
-	var totalCount int
-	if err := a.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM messages m WHERE `+countWhere, countArgs...).Scan(&totalCount); err != nil {
-		respondError(w, http.StatusInternalServerError, "failed to count messages")
-		return
-	}
 	if cursorReceivedAt != "" {
 		where += ` AND (m.received_at,m.id) < (?,?)`
 		args = append(args, cursorReceivedAt, cursorID)
@@ -618,6 +613,20 @@ func (a *App) respondMailMessageListInternal(w http.ResponseWriter, r *http.Requ
 	if err := rows.Err(); err != nil {
 		respondError(w, http.StatusInternalServerError, "failed to load messages")
 		return
+	}
+	// A complete first page already establishes the exact count; avoid a
+	// redundant scan. Subsequent or incomplete pages retain live COUNT(*)
+	// semantics (including inserts/deletes between page requests).
+	if err := rows.Close(); err != nil {
+		respondError(w, http.StatusInternalServerError, "failed to load messages")
+		return
+	}
+	totalCount := len(items)
+	if cursorReceivedAt != "" || offset > 0 || len(items) > limit {
+		if err := a.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM messages m WHERE `+countWhere, countArgs...).Scan(&totalCount); err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to count messages")
+			return
+		}
 	}
 	next := ""
 	if len(items) > limit {
@@ -1394,6 +1403,34 @@ func (a *App) handleScheduledSends(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusNotFound, "mailbox not found")
 		return
 	}
+	if r.URL.Query().Get("summary") == "1" {
+		// The sidebar needs a count and draft locks, not payload_json (which
+		// can contain large attachments). Keep the full list for its own view.
+		rows, err := a.db.QueryContext(r.Context(), `SELECT draft_id FROM scheduled_sends WHERE user_id=? AND mailbox_id=? AND status IN ('pending','sending','failed')`, user.ID, mb.ID)
+		if err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to load scheduled sends")
+			return
+		}
+		defer rows.Close()
+		count, draftIDs := 0, []string{}
+		for rows.Next() {
+			var id sql.NullString
+			if err := rows.Scan(&id); err != nil {
+				respondError(w, http.StatusInternalServerError, "failed to scan scheduled sends")
+				return
+			}
+			count++
+			if id.Valid && id.String != "" {
+				draftIDs = append(draftIDs, id.String)
+			}
+		}
+		if err := rows.Err(); err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to load scheduled sends")
+			return
+		}
+		respondJSON(w, http.StatusOK, map[string]any{"count": count, "draftIds": draftIDs})
+		return
+	}
 	rows, err := a.db.QueryContext(r.Context(), `SELECT id,mailbox_id,draft_id,payload_json,send_at,status,error,created_at,updated_at,sent_at
 		FROM scheduled_sends
 		WHERE user_id=? AND mailbox_id=? AND status IN ('pending','sending','failed')
@@ -1437,6 +1474,17 @@ func (a *App) handleSendQueue(w http.ResponseWriter, r *http.Request) {
 	mb, err := a.mailboxForCurrentUser(r)
 	if err != nil {
 		respondError(w, http.StatusNotFound, "mailbox not found")
+		return
+	}
+	if r.URL.Query().Get("summary") == "1" {
+		// The sidebar counts active or failed items across the selected
+		// mailbox, independently of the queue view's filters and page limit.
+		var count int
+		if err := a.db.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM send_queue sq JOIN mailboxes mb ON mb.id=sq.mailbox_id WHERE mb.user_id=? AND sq.mailbox_id=? AND sq.status IN ('queued','sending','failed')`, user.ID, mb.ID).Scan(&count); err != nil {
+			respondError(w, http.StatusInternalServerError, "failed to load send queue")
+			return
+		}
+		respondJSON(w, http.StatusOK, map[string]any{"count": count})
 		return
 	}
 	status := strings.TrimSpace(r.URL.Query().Get("status"))

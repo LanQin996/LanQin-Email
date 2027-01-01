@@ -903,6 +903,14 @@ export const api = {
     request<ListResponse<ScheduledSend>>(
       `/api/mail/scheduled-sends${mailboxId ? `?mailboxId=${encodeURIComponent(mailboxId)}` : ""}`
     ),
+  scheduledSendsSummary: (mailboxId: string) =>
+    request<{ count: number; draftIds: string[] }>(
+      `/api/mail/scheduled-sends?mailboxId=${encodeURIComponent(mailboxId)}&summary=1`
+    ),
+  sendQueueSummary: (mailboxId: string) =>
+    request<{ count: number }>(
+      `/api/mail/send-queue?mailboxId=${encodeURIComponent(mailboxId)}&summary=1`
+    ),
   scheduleSend: (payload: ScheduleSendPayload) =>
     request<ScheduledSend>("/api/mail/schedule-send", {
       method: "POST",

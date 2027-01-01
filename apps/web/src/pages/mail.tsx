@@ -455,6 +455,13 @@ export function MailPage() {
     (selectedMailboxOwned || selectedMailbox?.shareAllowsAttachments !== false)
   const canSendSelectedMailbox = canSendMail && selectedMailboxOwned
   const canManageSelectedDrafts = canManageDrafts && selectedMailboxOwned
+  const draftReadScope = React.useRef({
+    mailboxId: activeMailboxId,
+    canManage: canManageSelectedDrafts,
+  })
+  React.useLayoutEffect(() => {
+    draftReadScope.current = { mailboxId: activeMailboxId, canManage: canManageSelectedDrafts }
+  }, [activeMailboxId, canManageSelectedDrafts])
   const canScheduleSelectedMailbox = canScheduleMail && selectedMailboxOwned
   const canOrganizeSelectedMailbox = canOrganizeMail && selectedMailboxOwned
   const canManageSelectedLabels = canManageLabels && selectedMailboxOwned
@@ -477,40 +484,7 @@ export function MailPage() {
     (mailView === "folder" && !!folders.data?.items.some((item) => item.name === folder)) ||
     (mailView === "label" && !!labels.data?.items.some((item) => item.id === selectedLabelId)) ||
     (mailView === "starred" && !!selectedMailbox?.shareIncludesStarred)
-  const mailStats = useQuery({
-    queryKey: ["mail-stats", activeMailboxId],
-    queryFn: () => api.mailStats(activeMailboxId),
-    enabled: !!activeMailboxId && selectedMailboxOwned && hasPermission(user, "mail.stats.view"),
-  })
-  const scheduledSends = useQuery({
-    queryKey: ["scheduled-sends", activeMailboxId],
-    queryFn: () => api.scheduledSends(activeMailboxId),
-    enabled: !!activeMailboxId && canScheduleSelectedMailbox,
-    refetchInterval: mailView === "scheduled" ? 30000 : false,
-  })
   const canViewSendQueue = canReadMail && selectedMailboxOwned
-  const sendQueue = useQuery({
-    queryKey: [
-      "send-queue",
-      activeMailboxId,
-      sendQueueStatus,
-      sendQueueMessageId,
-      sendQueueRecipient,
-      sendQueueFrom,
-      sendQueueTo,
-    ],
-    queryFn: () =>
-      api.sendQueue({
-        mailboxId: activeMailboxId,
-        status: sendQueueStatus,
-        messageId: sendQueueMessageId.trim(),
-        recipient: sendQueueRecipient.trim(),
-        from: datetimeLocalToISO(sendQueueFrom),
-        to: datetimeLocalToISO(sendQueueTo),
-      }),
-    enabled: !!activeMailboxId && canViewSendQueue,
-    refetchInterval: mailView === "sendQueue" ? 15000 : false,
-  })
   const sendQueueAudit = useQuery({
     queryKey: ["send-queue-audit", sendQueueAuditId],
     queryFn: () => api.sendQueueAudit(sendQueueAuditId),
@@ -563,17 +537,6 @@ export function MailPage() {
     selectedLabelId,
     selectedMailbox?.shareIncludesStarred,
   ])
-  const inboxProbe = useQuery({
-    queryKey: ["mail-notifications", activeMailboxId],
-    queryFn: () => api.messages("Inbox", "", "", activeMailboxId),
-    enabled:
-      !!activeMailboxId &&
-      canReadMail &&
-      !isPlainInboxView &&
-      (!restrictedSharedMailbox || !!folders.data?.items.some((item) => item.name === "Inbox")),
-    refetchInterval: mailRefreshInterval,
-    refetchIntervalInBackground: true,
-  })
   const messages = useInfiniteQuery({
     queryKey: [
       "messages",
@@ -623,6 +586,77 @@ export function MailPage() {
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
     enabled:
       !!selectedExternalAccountId && canReadMail && mailView === "external" && externalImapEnabled,
+  })
+  // Only the page needed to render the mailbox (and authorization data for
+  // restricted shares) is critical. Defer counts until the current list has
+  // produced data or settled with an error; queue views load immediately.
+  const ancillaryReady =
+    !canReadMail ||
+    mailView === "scheduled" ||
+    mailView === "sendQueue" ||
+    (mailView === "external"
+      ? externalMessages.isSuccess || externalMessages.isError || !selectedExternalAccountId
+      : messages.isSuccess || messages.isError)
+  const inboxProbe = useQuery({
+    queryKey: ["mail-notifications", activeMailboxId],
+    queryFn: () => api.messages("Inbox", "", "", activeMailboxId),
+    enabled:
+      !!activeMailboxId &&
+      canReadMail &&
+      ancillaryReady &&
+      !isPlainInboxView &&
+      (!restrictedSharedMailbox || !!folders.data?.items.some((item) => item.name === "Inbox")),
+    refetchInterval: mailRefreshInterval,
+    refetchIntervalInBackground: true,
+  })
+  const scheduledSummary = useQuery({
+    queryKey: ["scheduled-sends", activeMailboxId, "summary"],
+    queryFn: () => api.scheduledSendsSummary(activeMailboxId),
+    enabled: !!activeMailboxId && canScheduleSelectedMailbox && ancillaryReady,
+    refetchInterval: mailView === "scheduled" ? 30000 : false,
+  })
+  const sendQueueSummary = useQuery({
+    queryKey: ["send-queue", activeMailboxId, "summary"],
+    queryFn: () => api.sendQueueSummary(activeMailboxId),
+    enabled: !!activeMailboxId && canViewSendQueue && ancillaryReady,
+    refetchInterval: mailView === "sendQueue" ? 15000 : false,
+  })
+  const mailStats = useQuery({
+    queryKey: ["mail-stats", activeMailboxId],
+    queryFn: () => api.mailStats(activeMailboxId),
+    enabled:
+      !!activeMailboxId &&
+      selectedMailboxOwned &&
+      hasPermission(user, "mail.stats.view") &&
+      ancillaryReady,
+  })
+  const scheduledSends = useQuery({
+    queryKey: ["scheduled-sends", activeMailboxId],
+    queryFn: () => api.scheduledSends(activeMailboxId),
+    enabled: !!activeMailboxId && canScheduleSelectedMailbox && mailView === "scheduled",
+    refetchInterval: mailView === "scheduled" ? 30000 : false,
+  })
+  const sendQueue = useQuery({
+    queryKey: [
+      "send-queue",
+      activeMailboxId,
+      sendQueueStatus,
+      sendQueueMessageId,
+      sendQueueRecipient,
+      sendQueueFrom,
+      sendQueueTo,
+    ],
+    queryFn: () =>
+      api.sendQueue({
+        mailboxId: activeMailboxId,
+        status: sendQueueStatus,
+        messageId: sendQueueMessageId.trim(),
+        recipient: sendQueueRecipient.trim(),
+        from: datetimeLocalToISO(sendQueueFrom),
+        to: datetimeLocalToISO(sendQueueTo),
+      }),
+    enabled: !!activeMailboxId && canViewSendQueue && mailView === "sendQueue",
+    refetchInterval: mailView === "sendQueue" ? 15000 : false,
   })
   React.useEffect(() => {
     setMessagePageIndex(0)
@@ -1223,6 +1257,7 @@ export function MailPage() {
       !mailRefreshInterval ||
       !activeMailboxId ||
       !canReadMail ||
+      !sharedSelectionReady ||
       mailView === "scheduled" ||
       mailView === "sendQueue"
     )
@@ -1233,11 +1268,8 @@ export function MailPage() {
     let stopped = false
     let inFlight = false
     const probeFirstPage = async () => {
-      if (inFlight) return
-      inFlight = true
-      setListAutoRefreshing(true)
-      try {
-        const queryKey =
+      if (inFlight || stopped) return
+      const queryKey =
           mailView === "external"
             ? [
                 "external-messages",
@@ -1255,6 +1287,12 @@ export function MailPage() {
                 query,
                 messagePageSize,
               ]
+      const initial = qc.getQueryData<InfiniteData<MailListResponse>>(queryKey)
+      if (!initial?.pages[0] || qc.isFetching({ queryKey, exact: true })) return
+      inFlight = true
+      setListAutoRefreshing(true)
+      let received = false
+      try {
         const nextPage =
           mailView === "external"
             ? await api.externalMessages(
@@ -1275,8 +1313,19 @@ export function MailPage() {
                     messagePageSize
                   )
                 : await api.messages(folder, query, "", activeMailboxId, messagePageSize)
+        received = true
         const current = qc.getQueryData<InfiniteData<MailListResponse>>(queryKey)
-        if (current?.pages[0] && JSON.stringify(current.pages[0]) !== JSON.stringify(nextPage)) {
+        // A switch, mutation or competing refetch may supersede this probe.
+        // Do not let an old result overwrite the newer cache.
+        if (stopped || current !== initial || qc.isFetching({ queryKey, exact: true })) return
+        if (JSON.stringify(initial.pages[0]) === JSON.stringify(nextPage)) return
+        if (initial.pages.length === 1) {
+          qc.setQueryData<InfiniteData<MailListResponse>>(queryKey, {
+            ...initial,
+            pages: [nextPage],
+          })
+        } else {
+          // Rebuild subsequent cursors if earlier messages changed.
           await qc.invalidateQueries({ queryKey, exact: true })
         }
       } catch {
@@ -1284,10 +1333,8 @@ export function MailPage() {
       } finally {
         inFlight = false
         if (!stopped) {
-          setLastAutoRefreshAt(new Date())
-          window.setTimeout(() => {
-            if (!stopped) setListAutoRefreshing(false)
-          }, 600)
+          if (received) setLastAutoRefreshAt(new Date())
+          setListAutoRefreshing(false)
         }
       }
     }
@@ -1310,6 +1357,7 @@ export function MailPage() {
     query,
     selectedExternalAccountId,
     selectedLabelId,
+    sharedSelectionReady,
   ])
 
   React.useEffect(() => {
@@ -1374,14 +1422,16 @@ export function MailPage() {
   })
   const unreadCount = allMessages.filter((message) => !message.isRead).length
   const starredCount =
-    mailStats.data?.starredMessages ?? (mailView === "starred" ? allMessages.length : 0)
-  const scheduledItems = scheduledSends.data?.items || []
+    (selectedMailboxOwned && hasPermission(user, "mail.stats.view")
+      ? mailStats.data?.starredMessages
+      : undefined) ?? (mailView === "starred" ? allMessages.length : 0)
+  const scheduledItems = canScheduleSelectedMailbox ? scheduledSends.data?.items || [] : []
   const scheduledDraftIds = new Set(
-    scheduledItems
-      .map((item) => item.draftId)
-      .filter((draftId): draftId is string => Boolean(draftId))
+    canScheduleSelectedMailbox ? scheduledSummary.data?.draftIds || [] : []
   )
-  const scheduledCount = scheduledItems.length
+  const scheduledCount = canScheduleSelectedMailbox
+    ? (scheduledSummary.data?.count ?? scheduledItems.length)
+    : 0
   const scheduledQuery = query.trim().toLowerCase()
   const visibleScheduledItems = scheduledQuery
     ? scheduledItems.filter((item) =>
@@ -1391,10 +1441,8 @@ export function MailPage() {
           .includes(scheduledQuery)
       )
     : scheduledItems
-  const sendQueueItems = sendQueue.data?.items || []
-  const sendQueueCount = sendQueueItems.filter(
-    (item) => item.status === "failed" || item.status === "queued" || item.status === "sending"
-  ).length
+  const sendQueueItems = canViewSendQueue ? sendQueue.data?.items || [] : []
+  const sendQueueCount = canViewSendQueue ? (sendQueueSummary.data?.count ?? 0) : 0
   const visibleSendQueueItems = sendQueueItems
   const includeStarredView =
     selectedMailboxOwned ||
@@ -1573,13 +1621,31 @@ export function MailPage() {
   }
   async function openDraft(message: MailMessage) {
     if (!canManageSelectedDrafts) return
-    if (scheduledDraftIds.has(message.id)) {
-      toast({ title: "这封草稿已在待发送队列中", description: "请先取消定时发送，再继续编辑。" })
-      openScheduled()
-      return
-    }
+    const stillInScope = () =>
+      draftReadScope.current.mailboxId === activeMailboxId && draftReadScope.current.canManage
     try {
+      if (canScheduleSelectedMailbox) {
+        // A draft can be opened before the deferred sidebar request settles.
+        // Recheck the selected mailbox before opening an editor.
+        const summary = await qc.fetchQuery({
+          queryKey: ["scheduled-sends", activeMailboxId, "summary"],
+          queryFn: () => api.scheduledSendsSummary(activeMailboxId),
+          staleTime: 0,
+        })
+        if (!stillInScope()) return
+        if (summary.draftIds.includes(message.id)) {
+          toast({
+            title: "这封草稿已在待发送队列中",
+            description: "请先取消定时发送，再继续编辑。",
+          })
+          openScheduled()
+          return
+        }
+      }
       const detail = await api.message(message.id, { markRead: false })
+      if (!stillInScope()) return
+      const files = await attachmentFilesFromMessage(detail)
+      if (!stillInScope()) return
       openCompose({
         key: `draft-${detail.id}-${Date.now()}`,
         id: detail.id,
@@ -1590,7 +1656,7 @@ export function MailPage() {
         subject: detail.subject === "(无主题)" ? "" : detail.subject,
         text: detail.bodyText || "",
         html: detail.bodyHtml || "",
-        files: await attachmentFilesFromMessage(detail),
+        files,
         isDraft: true,
       })
       setSelectedId(null)
@@ -1878,10 +1944,7 @@ export function MailPage() {
     if (refreshing || autoRefreshing) return
     setRefreshing(true)
     try {
-      await Promise.all([
-        refreshMailData(),
-        new Promise((resolve) => window.setTimeout(resolve, 500)),
-      ])
+      await refreshMailData()
       setLastAutoRefreshAt(new Date())
     } finally {
       setRefreshing(false)
