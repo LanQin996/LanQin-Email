@@ -249,7 +249,13 @@ func (a *App) senderBrandBackfillWorker(ctx context.Context) {
 	}
 }
 
-const senderBrandBackfillSelect = `SELECT m.id,COALESCE(m.mailbox_id,''),m.raw_path,m.from_addr,m.from_name,m.subject,m.message_id,m.auth_dkim,m.updated_at,COALESCE(f.role,'') FROM messages m LEFT JOIN folders f ON f.id=m.folder_id WHERE m.created_at<=?`
+func (a *App) senderBrandBackfillPriorityRow(ctx context.Context, cutoff, id, cursor string) (senderBrandBackfillRow, error) {
+	return scanSenderBrandBackfillRow(a.db.QueryRowContext(ctx, `SELECT m.id,COALESCE(m.mailbox_id,''),m.raw_path,m.from_addr,m.from_name,m.subject,m.message_id,m.auth_dkim,m.updated_at,COALESCE(f.role,'') FROM messages m LEFT JOIN folders f ON f.id=m.folder_id WHERE m.created_at<=? AND m.id=? AND m.id>?`, cutoff, id, cursor))
+}
+
+func (a *App) senderBrandBackfillNextRow(ctx context.Context, cutoff, cursor string) (senderBrandBackfillRow, error) {
+	return scanSenderBrandBackfillRow(a.db.QueryRowContext(ctx, `SELECT m.id,COALESCE(m.mailbox_id,''),m.raw_path,m.from_addr,m.from_name,m.subject,m.message_id,m.auth_dkim,m.updated_at,COALESCE(f.role,'') FROM messages m LEFT JOIN folders f ON f.id=m.folder_id WHERE m.created_at<=? AND m.id>? ORDER BY m.id LIMIT 1`, cutoff, cursor))
+}
 
 func scanSenderBrandBackfillRow(row *sql.Row) (senderBrandBackfillRow, error) {
 	var m senderBrandBackfillRow
@@ -321,7 +327,7 @@ func (a *App) senderBrandBackfillStep(ctx context.Context, lookup func(context.C
 		return false
 	}
 	if s.RetryID != "" {
-		msg, err = scanSenderBrandBackfillRow(a.db.QueryRowContext(ctx, senderBrandBackfillSelect+" AND m.id=? AND m.id>?", s.Cutoff, s.RetryID, s.Cursor))
+		msg, err = a.senderBrandBackfillPriorityRow(ctx, s.Cutoff, s.RetryID, s.Cursor)
 		if errors.Is(err, sql.ErrNoRows) {
 			s.RetryID = ""
 			s.RetryPriority = false
@@ -344,7 +350,7 @@ func (a *App) senderBrandBackfillStep(ctx context.Context, lookup func(context.C
 			if hasPriority(id) {
 				continue
 			}
-			msg, err = scanSenderBrandBackfillRow(a.db.QueryRowContext(ctx, senderBrandBackfillSelect+" AND m.id=? AND m.id>?", s.Cutoff, id, s.Cursor))
+			msg, err = a.senderBrandBackfillPriorityRow(ctx, s.Cutoff, id, s.Cursor)
 			if errors.Is(err, sql.ErrNoRows) {
 				continue
 			}
@@ -356,7 +362,7 @@ func (a *App) senderBrandBackfillStep(ctx context.Context, lookup func(context.C
 		}
 	}
 	if msg.ID == "" {
-		msg, err = scanSenderBrandBackfillRow(a.db.QueryRowContext(ctx, senderBrandBackfillSelect+" AND m.id>? ORDER BY m.id LIMIT 1", s.Cutoff, s.Cursor))
+		msg, err = a.senderBrandBackfillNextRow(ctx, s.Cutoff, s.Cursor)
 		if errors.Is(err, sql.ErrNoRows) {
 			s.State = "done"
 			s.Pending = 0
