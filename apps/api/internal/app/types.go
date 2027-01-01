@@ -170,6 +170,7 @@ type MailMessage struct {
 	IMAPModSeq        int64              `json:"imapModseq"`
 	MessageID         string             `json:"messageId"`
 	ThreadID          string             `json:"threadId,omitempty"`
+	ReplyToMessageID  string             `json:"replyToMessageId,omitempty"`
 	ThreadCount       int                `json:"threadCount,omitempty"`
 	Subject           string             `json:"subject"`
 	From              string             `json:"from"`

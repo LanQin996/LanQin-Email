@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,7 +121,7 @@ func (a *App) syncMaildirOnce(ctx context.Context) (int, error) {
 	return counts.total(), err
 }
 
-func (a *App) syncMaildirOnceDetailed(ctx context.Context) (maildirSyncCounts, error) {
+func (a *App) syncMaildirOnceDetailed(ctx context.Context) (result maildirSyncCounts, runErr error) {
 	root := strings.TrimSpace(a.cfg.MaildirRoot)
 	if root == "" {
 		return maildirSyncCounts{}, nil
@@ -142,6 +143,12 @@ func (a *App) syncMaildirOnceDetailed(ctx context.Context) (maildirSyncCounts, e
 	}
 	a.maildirRuns++
 	fullScan := a.maildirRuns == 1 || a.maildirRuns%maildirFullScanEvery == 0
+	kind := "maildirIncremental"
+	if fullScan {
+		kind = "maildirFull"
+	}
+	done := a.monitor.startTask(kind)
+	defer func() { done(runErr != nil || result.FileErrors > 0, result.Imported) }()
 	type pendingDirectory struct {
 		target    maildirScanTarget
 		signature maildirDirectorySignature
@@ -167,19 +174,21 @@ func (a *App) syncMaildirOnceDetailed(ctx context.Context) (maildirSyncCounts, e
 		pending = append(pending, pendingDirectory{target: target, signature: signature})
 	}
 
+	scannedDirs := make(map[string]struct{}, len(pending))
+	for _, item := range pending {
+		scannedDirs[item.target.Directory] = struct{}{}
+	}
 	knownFiles := map[string]knownMaildirFile{}
 	if len(pending) > 0 {
-		knownFiles, err = a.knownMaildirFiles(ctx)
+		knownFiles, err = a.knownMaildirFiles(ctx, scannedDirs, fullScan)
 		if err != nil {
 			return counts, err
 		}
 	}
 	seenFiles := make(map[string]struct{}, len(knownFiles))
-	scannedDirs := make(map[string]struct{}, len(pending))
 	for _, item := range pending {
 		target := item.target
 		dir := target.Directory
-		scannedDirs[dir] = struct{}{}
 		fileErrorsBefore := counts.FileErrors
 		entries, err := os.ReadDir(dir)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -308,8 +317,59 @@ func statMaildirDirectory(path string) (maildirDirectorySignature, error) {
 	return maildirDirectorySignature{Exists: true, ModTimeNano: info.ModTime().UnixNano(), Size: info.Size()}, nil
 }
 
-func (a *App) knownMaildirFiles(ctx context.Context) (map[string]knownMaildirFile, error) {
-	rows, err := a.db.QueryContext(ctx, `SELECT COALESCE(mailbox_id,''),COALESCE(folder_id,''),raw_path,is_read,is_starred FROM messages WHERE raw_path<>''`)
+// Limit incremental DB result sets to changed directory prefixes. Paths written by
+// the app are clean; the periodic full reconciliation still visits legacy paths.
+// Avoid repeatedly scanning the entire database when many directories changed:
+// above the bounded predicate batch use one broad query and filter before
+// retaining rows or doing filesystem validation.
+const maildirDirectoryQueryLimit = 64
+
+// Precompute all bounded parameterized query shapes once, independent of any
+// directory values. This keeps the same number of LIKE predicates as the
+// original incremental query and avoids runtime SQL formatting or padding.
+const (
+	maildirKnownBase   = `SELECT COALESCE(mailbox_id,''),COALESCE(folder_id,''),raw_path,is_read,is_starred FROM messages WHERE raw_path<>''`
+	maildirCleanupBase = `SELECT id,mailbox_id,raw_path FROM messages WHERE mailbox_id IS NOT NULL AND mailbox_id<>'' AND raw_path<>'' AND updated_at<?`
+	maildirLike        = `raw_path LIKE ? ESCAPE '!'`
+)
+
+type maildirQueryPlan struct {
+	known, cleanup string
+}
+
+var maildirQueryPlans = fixedMaildirQueryPlans()
+
+func fixedMaildirQueryPlans() [maildirDirectoryQueryLimit + 1]maildirQueryPlan {
+	var plans [maildirDirectoryQueryLimit + 1]maildirQueryPlan
+	plans[0] = maildirQueryPlan{maildirKnownBase, maildirCleanupBase}
+	for i := 1; i <= maildirDirectoryQueryLimit; i++ {
+		scope := ` AND (` + strings.Repeat(maildirLike+` OR `, i-1) + maildirLike + `)`
+		plans[i] = maildirQueryPlan{maildirKnownBase + scope, maildirCleanupBase + scope}
+	}
+	return plans
+}
+
+func maildirScopeQuery(scannedDirs map[string]struct{}, fullScan bool) (maildirQueryPlan, []any) {
+	if fullScan || len(scannedDirs) == 0 || len(scannedDirs) > maildirDirectoryQueryLimit {
+		return maildirQueryPlans[0], nil
+	}
+	dirs := make([]string, 0, len(scannedDirs))
+	for dir := range scannedDirs {
+		dirs = append(dirs, dir)
+	}
+	slices.Sort(dirs)
+	args := make([]any, 0, len(dirs))
+	escape := strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+	for _, dir := range dirs {
+		prefix := strings.TrimRight(dir, string(filepath.Separator)) + string(filepath.Separator)
+		args = append(args, escape.Replace(prefix)+"%")
+	}
+	return maildirQueryPlans[len(dirs)], args
+}
+
+func (a *App) knownMaildirFiles(ctx context.Context, scannedDirs map[string]struct{}, fullScan bool) (map[string]knownMaildirFile, error) {
+	plan, args := maildirScopeQuery(scannedDirs, fullScan)
+	rows, err := a.db.QueryContext(ctx, plan.known, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -321,6 +381,11 @@ func (a *App) knownMaildirFiles(ctx context.Context) (map[string]knownMaildirFil
 		var read, starred int
 		if err := rows.Scan(&state.MailboxID, &state.FolderID, &path, &read, &starred); err != nil {
 			return nil, err
+		}
+		if !fullScan {
+			if _, scanned := scannedDirs[filepath.Clean(filepath.Dir(path))]; !scanned {
+				continue
+			}
 		}
 		state.IsRead = intBool(read)
 		state.IsStarred = intBool(starred)
@@ -385,7 +450,7 @@ func (a *App) maildirMailboxes(ctx context.Context) ([]maildirMailbox, error) {
 }
 
 func (a *App) syncUnregisteredMaildir(ctx context.Context, mb maildirMailbox) (int, error) {
-	knownFiles, err := a.knownMaildirFiles(ctx)
+	knownFiles, err := a.knownMaildirFiles(ctx, nil, true)
 	if err != nil {
 		return 0, err
 	}
@@ -706,7 +771,9 @@ func (a *App) cleanupMissingMaildirMessages(ctx context.Context, seenFiles, scan
 		return 0, nil, nil
 	}
 	cutoff := a.now().UTC().Add(-5 * time.Minute).Format(time.RFC3339Nano)
-	rows, err := a.db.QueryContext(ctx, `SELECT id,mailbox_id,raw_path FROM messages WHERE mailbox_id IS NOT NULL AND mailbox_id<>'' AND raw_path<>'' AND updated_at<?`, cutoff)
+	plan, scopeArgs := maildirScopeQuery(scannedDirs, fullScan)
+	args := append([]any{cutoff}, scopeArgs...)
+	rows, err := a.db.QueryContext(ctx, plan.cleanup, args...)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -722,20 +789,22 @@ func (a *App) cleanupMissingMaildirMessages(ctx context.Context, seenFiles, scan
 			rows.Close()
 			return 0, nil, err
 		}
-		ok, err := a.pathIsUnderMaildirRoot(it.RawPath)
-		if err != nil {
-			rows.Close()
-			return 0, nil, err
-		}
-		if !ok {
-			continue
-		}
+		// Directory membership and seen-file checks are cheap, and can reject
+		// unrelated paths before computing absolute paths and checking the root.
 		if !fullScan {
 			if _, scanned := scannedDirs[filepath.Clean(filepath.Dir(it.RawPath))]; !scanned {
 				continue
 			}
 		}
 		if _, seen := seenFiles[it.RawPath]; seen {
+			continue
+		}
+		ok, err := a.pathIsUnderMaildirRoot(it.RawPath)
+		if err != nil {
+			rows.Close()
+			return 0, nil, err
+		}
+		if !ok {
 			continue
 		}
 		if _, err := os.Stat(it.RawPath); errors.Is(err, os.ErrNotExist) {

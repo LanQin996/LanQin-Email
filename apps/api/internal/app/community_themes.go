@@ -158,14 +158,12 @@ func (a *App) installCommunityTheme(ctx context.Context, client *http.Client, id
 	if err != nil || current.Sequence != catalog.Sequence || slices.Contains(current.Revoked, id) {
 		return themeInfo{}, errInvalidBundle
 	}
-	key := keyColumnSQL(a.cfg.DBDriver)
-	insert := insertIgnoreSQL(a.cfg.DBDriver, "INSERT INTO system_settings("+key+",value,updated_at) VALUES(?,?,?)", "("+key+")")
 	encoded := communityPrefix + base64.StdEncoding.EncodeToString(raw)
-	if _, err = tx.ExecContext(ctx, insert, themeSettingPrefix+id, encoded, a.now().UTC().Format(time.RFC3339Nano)); err != nil {
+	if _, err = insertSystemSettingIfAbsent(ctx, tx, a.cfg.DBDriver, themeSettingPrefix+id, encoded, a.now().UTC().Format(time.RFC3339Nano)); err != nil {
 		return themeInfo{}, err
 	}
 	var stored string
-	if err = tx.QueryRowContext(ctx, "SELECT value FROM system_settings WHERE "+key+"=?", themeSettingPrefix+id).Scan(&stored); err != nil {
+	if err = readSystemSetting(ctx, tx, a.cfg.DBDriver, themeSettingPrefix+id).Scan(&stored); err != nil {
 		return themeInfo{}, err
 	}
 	if stored != encoded {

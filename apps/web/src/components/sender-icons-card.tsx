@@ -244,6 +244,7 @@ function SenderIconEditor({
         </p>
       )}
       {change.isSuccess && !draft && <p role="status">{uiText("发件人头像已更新")}</p>}
+      <SenderBrandBackfill userId={userId} revision={data.revision} />
       <div className="space-y-3 border-t pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-medium">
@@ -435,5 +436,92 @@ function SenderIconEditor({
         }}
       />
     </div>
+  )
+}
+
+const backfillStates = {
+  idle: "等待识别",
+  queued: "准备识别",
+  running: "正在识别历史邮件",
+  paused: "历史识别已暂停",
+  done: "历史识别已完成",
+  disabled: "历史识别已关闭",
+} as const
+
+function SenderBrandBackfill({ userId, revision }: { userId: string; revision: string }) {
+  const client = useQueryClient()
+  const queryKey = ["sender-brand-backfill", userId, revision]
+  const progress = useQuery({
+    queryKey,
+    queryFn: api.senderBrandBackfill,
+    retry: false,
+    gcTime: 0,
+    refetchInterval: ({ state: { data, dataUpdateCount } }) => {
+      // A new revision can still report the previous sweep until the worker picks it up.
+      if (dataUpdateCount <= 1 || ["idle", "queued", "running"].includes(data?.state ?? "idle")) {
+        return 5000
+      }
+      return 30000
+    },
+    refetchIntervalInBackground: false,
+  })
+  const action = useMutation({
+    mutationFn: api.changeSenderBrandBackfill,
+    onSuccess: (data) => client.setQueryData(queryKey, data),
+  })
+  const state = progress.data?.state
+  const active = state === "running" || state === "queued"
+  return (
+    <section className="space-y-3 border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="font-medium">{uiText("历史邮件头像识别")}</h3>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={!state || state === "disabled" || action.isPending}
+          onClick={() => action.mutate(active ? "pause" : "start")}
+        >
+          {uiText(
+            active ? "暂停历史识别" : state === "paused" ? "继续历史识别" : "重新识别历史邮件头像"
+          )}
+        </Button>
+      </div>
+      {progress.data && !progress.isError ? (
+        <div className="space-y-2">
+          <p role="status">{uiText(backfillStates[progress.data.state])}</p>
+          <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {(
+              [
+                ["pending", "待识别"],
+                ["scanned", "已扫描"],
+                ["verified", "补验成功"],
+                ["skipped", "已跳过"],
+                ["failed", "补验失败"],
+              ] as const
+            ).map(([key, label]) => (
+              <div className="rounded-md border p-2" key={key}>
+                <dt className="text-muted-foreground">{uiText(label)}</dt>
+                <dd className="font-medium tabular-nums">{progress.data[key]}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ) : progress.isError ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p role="alert">{uiText("无法读取历史识别进度，请稍后重试。")}</p>
+          <Button type="button" size="sm" variant="outline" onClick={() => void progress.refetch()}>
+            {uiText("重试")}
+          </Button>
+        </div>
+      ) : (
+        <p role="status">{uiText("加载中...")}</p>
+      )}
+      {action.isError && (
+        <p role="alert" className="text-destructive">
+          {uiText("历史识别操作失败，请刷新后重试。")}
+        </p>
+      )}
+    </section>
   )
 }

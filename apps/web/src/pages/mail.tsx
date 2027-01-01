@@ -12,10 +12,19 @@ import {
   useLanguage,
 } from "@/lib/language"
 import { errorMessage } from "@/lib/ui-errors"
+import {
+  ComposeDraftSession,
+  trackDraftWrite,
+  waitForDraftWrite,
+  type ComposeFields,
+  type ComposeSnapshot,
+} from "@/lib/compose-attachments"
 import { LanguageSelector } from "@/components/language-selector"
 import { BrandMark } from "@/components/site-brand"
 
 import * as React from "react"
+import { useMailSearch } from "@/hooks/use-mail-search"
+import { createLocalReadWriter } from "@/lib/mail-read-cache"
 import {
   type InfiniteData,
   useInfiniteQuery,
@@ -110,7 +119,6 @@ import {
   MailLabel,
   MailMessage,
   SendPayload,
-  DraftPayload,
   ScheduledSend,
   SendQueueItem,
   SendQueueAuditEvent,
@@ -231,6 +239,7 @@ const folderLabels: Record<string, string> = {
 
 type ComposeDraft = {
   key: string
+  replyToMessageId?: string
   id?: string
   mailboxId?: string
   to?: string
@@ -354,7 +363,7 @@ export function MailPage() {
   const [folder, setFolder] = React.useState("Inbox")
   const [mailView, setMailView] = React.useState<MailView>("folder")
   const [selectedLabelId, setSelectedLabelId] = React.useState("")
-  const [query, setQuery] = React.useState("")
+  const { input: searchInput, query, inputProps: searchInputProps } = useMailSearch()
   const [messagePageIndex, setMessagePageIndex] = React.useState(0)
   const [messagePageSize, setMessagePageSize] = React.useState<MailPageSize>(getInitialMailPageSize)
   const [selectedId, setSelectedId] = React.useState<string | null>(null)
@@ -456,6 +465,13 @@ export function MailPage() {
     (selectedMailboxOwned || selectedMailbox?.shareAllowsAttachments !== false)
   const canSendSelectedMailbox = canSendMail && selectedMailboxOwned
   const canManageSelectedDrafts = canManageDrafts && selectedMailboxOwned
+  const draftReadScope = React.useRef({
+    mailboxId: activeMailboxId,
+    canManage: canManageSelectedDrafts,
+  })
+  React.useLayoutEffect(() => {
+    draftReadScope.current = { mailboxId: activeMailboxId, canManage: canManageSelectedDrafts }
+  }, [activeMailboxId, canManageSelectedDrafts])
   const canScheduleSelectedMailbox = canScheduleMail && selectedMailboxOwned
   const canOrganizeSelectedMailbox = canOrganizeMail && selectedMailboxOwned
   const canManageSelectedLabels = canManageLabels && selectedMailboxOwned
@@ -478,40 +494,7 @@ export function MailPage() {
     (mailView === "folder" && !!folders.data?.items.some((item) => item.name === folder)) ||
     (mailView === "label" && !!labels.data?.items.some((item) => item.id === selectedLabelId)) ||
     (mailView === "starred" && !!selectedMailbox?.shareIncludesStarred)
-  const mailStats = useQuery({
-    queryKey: ["mail-stats", activeMailboxId],
-    queryFn: () => api.mailStats(activeMailboxId),
-    enabled: !!activeMailboxId && selectedMailboxOwned && hasPermission(user, "mail.stats.view"),
-  })
-  const scheduledSends = useQuery({
-    queryKey: ["scheduled-sends", activeMailboxId],
-    queryFn: () => api.scheduledSends(activeMailboxId),
-    enabled: !!activeMailboxId && canScheduleSelectedMailbox,
-    refetchInterval: mailView === "scheduled" ? 30000 : false,
-  })
   const canViewSendQueue = canReadMail && selectedMailboxOwned
-  const sendQueue = useQuery({
-    queryKey: [
-      "send-queue",
-      activeMailboxId,
-      sendQueueStatus,
-      sendQueueMessageId,
-      sendQueueRecipient,
-      sendQueueFrom,
-      sendQueueTo,
-    ],
-    queryFn: () =>
-      api.sendQueue({
-        mailboxId: activeMailboxId,
-        status: sendQueueStatus,
-        messageId: sendQueueMessageId.trim(),
-        recipient: sendQueueRecipient.trim(),
-        from: datetimeLocalToISO(sendQueueFrom),
-        to: datetimeLocalToISO(sendQueueTo),
-      }),
-    enabled: !!activeMailboxId && canViewSendQueue,
-    refetchInterval: mailView === "sendQueue" ? 15000 : false,
-  })
   const sendQueueAudit = useQuery({
     queryKey: ["send-queue-audit", sendQueueAuditId],
     queryFn: () => api.sendQueueAudit(sendQueueAuditId),
@@ -564,17 +547,6 @@ export function MailPage() {
     selectedLabelId,
     selectedMailbox?.shareIncludesStarred,
   ])
-  const inboxProbe = useQuery({
-    queryKey: ["mail-notifications", activeMailboxId],
-    queryFn: () => api.messages("Inbox", "", "", activeMailboxId),
-    enabled:
-      !!activeMailboxId &&
-      canReadMail &&
-      !isPlainInboxView &&
-      (!restrictedSharedMailbox || !!folders.data?.items.some((item) => item.name === "Inbox")),
-    refetchInterval: mailRefreshInterval,
-    refetchIntervalInBackground: true,
-  })
   const messages = useInfiniteQuery({
     queryKey: [
       "messages",
@@ -585,13 +557,20 @@ export function MailPage() {
       query,
       messagePageSize,
     ],
-    queryFn: ({ pageParam }) => {
+    queryFn: ({ pageParam, signal }) => {
       const cursor = typeof pageParam === "string" ? pageParam : ""
       if (mailView === "starred")
-        return api.starredMessages(query, cursor, activeMailboxId, messagePageSize)
+        return api.starredMessages(query, cursor, activeMailboxId, messagePageSize, signal)
       if (mailView === "label")
-        return api.labelMessages(selectedLabelId, query, cursor, activeMailboxId, messagePageSize)
-      return api.messages(folder, query, cursor, activeMailboxId, messagePageSize)
+        return api.labelMessages(
+          selectedLabelId,
+          query,
+          cursor,
+          activeMailboxId,
+          messagePageSize,
+          signal
+        )
+      return api.messages(folder, query, cursor, activeMailboxId, messagePageSize, signal)
     },
     initialPageParam: "",
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
@@ -612,18 +591,90 @@ export function MailPage() {
       query,
       messagePageSize,
     ],
-    queryFn: ({ pageParam }) =>
+    queryFn: ({ pageParam, signal }) =>
       api.externalMessages(
         selectedExternalAccountId,
         externalFolder,
         typeof pageParam === "string" ? pageParam : "",
         query,
-        messagePageSize
+        messagePageSize,
+        signal
       ),
     initialPageParam: "",
     getNextPageParam: (lastPage) => lastPage.nextCursor || undefined,
     enabled:
       !!selectedExternalAccountId && canReadMail && mailView === "external" && externalImapEnabled,
+  })
+  // Only the page needed to render the mailbox (and authorization data for
+  // restricted shares) is critical. Defer counts until the current list has
+  // produced data or settled with an error; queue views load immediately.
+  const ancillaryReady =
+    !canReadMail ||
+    mailView === "scheduled" ||
+    mailView === "sendQueue" ||
+    (mailView === "external"
+      ? externalMessages.isSuccess || externalMessages.isError || !selectedExternalAccountId
+      : messages.isSuccess || messages.isError)
+  const inboxProbe = useQuery({
+    queryKey: ["mail-notifications", activeMailboxId],
+    queryFn: () => api.messages("Inbox", "", "", activeMailboxId),
+    enabled:
+      !!activeMailboxId &&
+      canReadMail &&
+      ancillaryReady &&
+      !isPlainInboxView &&
+      (!restrictedSharedMailbox || !!folders.data?.items.some((item) => item.name === "Inbox")),
+    refetchInterval: mailRefreshInterval,
+    refetchIntervalInBackground: true,
+  })
+  const scheduledSummary = useQuery({
+    queryKey: ["scheduled-sends", activeMailboxId, "summary"],
+    queryFn: () => api.scheduledSendsSummary(activeMailboxId),
+    enabled: !!activeMailboxId && canScheduleSelectedMailbox && ancillaryReady,
+    refetchInterval: mailView === "scheduled" ? 30000 : false,
+  })
+  const sendQueueSummary = useQuery({
+    queryKey: ["send-queue", activeMailboxId, "summary"],
+    queryFn: () => api.sendQueueSummary(activeMailboxId),
+    enabled: !!activeMailboxId && canViewSendQueue && ancillaryReady,
+    refetchInterval: mailView === "sendQueue" ? 15000 : false,
+  })
+  const mailStats = useQuery({
+    queryKey: ["mail-stats", activeMailboxId],
+    queryFn: () => api.mailStats(activeMailboxId),
+    enabled:
+      !!activeMailboxId &&
+      selectedMailboxOwned &&
+      hasPermission(user, "mail.stats.view") &&
+      ancillaryReady,
+  })
+  const scheduledSends = useQuery({
+    queryKey: ["scheduled-sends", activeMailboxId],
+    queryFn: () => api.scheduledSends(activeMailboxId),
+    enabled: !!activeMailboxId && canScheduleSelectedMailbox && mailView === "scheduled",
+    refetchInterval: mailView === "scheduled" ? 30000 : false,
+  })
+  const sendQueue = useQuery({
+    queryKey: [
+      "send-queue",
+      activeMailboxId,
+      sendQueueStatus,
+      sendQueueMessageId,
+      sendQueueRecipient,
+      sendQueueFrom,
+      sendQueueTo,
+    ],
+    queryFn: () =>
+      api.sendQueue({
+        mailboxId: activeMailboxId,
+        status: sendQueueStatus,
+        messageId: sendQueueMessageId.trim(),
+        recipient: sendQueueRecipient.trim(),
+        from: datetimeLocalToISO(sendQueueFrom),
+        to: datetimeLocalToISO(sendQueueTo),
+      }),
+    enabled: !!activeMailboxId && canViewSendQueue && mailView === "sendQueue",
+    refetchInterval: mailView === "sendQueue" ? 15000 : false,
   })
   React.useEffect(() => {
     setMessagePageIndex(0)
@@ -650,11 +701,44 @@ export function MailPage() {
       canReadMail &&
       (mailView !== "external" || (!!selectedExternalAccountId && externalImapEnabled)),
   })
+  const threadScope = JSON.stringify([
+    user?.id,
+    activeMailboxId,
+    selectedMailbox?.access,
+    selectedMailbox?.shareScope,
+    selectedMailbox?.shareIncludesStarred,
+    selectedMailbox?.shareAllowsAttachments,
+  ])
+  // The current authorized list already counts visible members. A fresh
+  // singleton in an owned mailbox needs no second round trip; stale, missing
+  // or shared counts still fall back to the permission-checked thread route.
+  const selectedThreadCount = React.useMemo(() => {
+    if (!selectedId) return undefined
+    for (const page of messages.data?.pages || []) {
+      const summary = page.items?.find((item) => item.id === selectedId)
+      if (summary) return summary.threadCount
+    }
+    return undefined
+  }, [messages.data, selectedId])
+  const freshOwnedSingleton = selectedMailboxOwned && !messages.isStale && selectedThreadCount === 1
+  const canFetchThread =
+    !!selectedId &&
+    canReadMail &&
+    mailView !== "external" &&
+    detail.data?.id === selectedId &&
+    detail.data?.mailboxId === activeMailboxId &&
+    !!detail.data?.threadId &&
+    !freshOwnedSingleton
   const thread = useQuery({
-    queryKey: ["message-thread", selectedId],
+    queryKey: ["message-thread", selectedId, threadScope],
     queryFn: () => api.messageThread(selectedId!),
-    enabled: !!selectedId && mailView !== "external" && !!detail.data?.threadId,
+    enabled: canFetchThread,
+    staleTime: 0,
+    gcTime: 0,
   })
+  const conversationMessages =
+    canFetchThread && thread.isSuccess && !thread.isFetching ? thread.data.items || [] : []
+
   const notificationItems = isPlainInboxView
     ? messages.data?.pages[0]?.items
     : inboxProbe.data?.items
@@ -707,31 +791,79 @@ export function MailPage() {
     },
     onError: (error) => toast({ title: "操作失败", description: errorMessage(error) }),
   })
+  const readSession = React.useMemo(
+    () => ({ userId: user?.id, write: createLocalReadWriter(qc, api.markRead) }),
+    [qc, user?.id]
+  )
+  const currentReadSession = React.useRef<typeof readSession>()
+  React.useLayoutEffect(() => {
+    currentReadSession.current = readSession
+    return () => {
+      currentReadSession.current = undefined
+    }
+  }, [readSession])
+  function canWriteReadFlags() {
+    return !!readSession.userId && currentReadSession.current === readSession
+  }
   const markRead = useMutation({
-    mutationFn: ({ id, read }: { id: string; read: boolean }) => api.markRead(id, read),
-    onMutate: ({ id, read }) => updateCachedMessage(id, { isRead: read }),
-    onSuccess: async (_, variables) => {
-      await qc.invalidateQueries({ queryKey: ["messages"] })
-      await qc.invalidateQueries({ queryKey: ["message", variables.id] })
-      await qc.invalidateQueries({ queryKey: ["folders"] })
-      await qc.invalidateQueries({ queryKey: ["mail-stats"] })
+    mutationFn: ({
+      id,
+      read,
+      mailboxId,
+      previousRead,
+      userId,
+    }: {
+      id: string
+      read: boolean
+      mailboxId: string
+      previousRead: boolean
+      userId: string | undefined
+    }) =>
+      readSession.write(
+        mailboxId,
+        [{ id, isRead: previousRead }],
+        read,
+        () => userId === readSession.userId && canWriteReadFlags()
+      ),
+    onError: (error, { userId }) => {
+      if (userId === readSession.userId && canWriteReadFlags())
+        toast({ title: "操作失败", description: errorMessage(error) })
     },
-    onError: (error) => toast({ title: "操作失败", description: errorMessage(error) }),
   })
+  function refreshExternalReadFlags(accountId: string) {
+    return Promise.all([
+      qc.invalidateQueries({ queryKey: ["external-messages", accountId] }),
+      qc.invalidateQueries({ queryKey: ["mail-external-folders", accountId] }),
+      qc.invalidateQueries({
+        queryKey: ["message"],
+        predicate: ({ queryKey }) => queryKey[2] === "external" && queryKey[3] === accountId,
+      }),
+    ])
+  }
   const markExternalRead = useMutation({
-    mutationFn: ({ id, remoteId, read }: { id: string; remoteId: string; read: boolean }) =>
-      externalMessagesStoredLocally
-        ? api.markRead(remoteId, read)
-        : api.markExternalRead(id, remoteId, read),
-    onMutate: ({ remoteId, read }) => updateCachedMessage(remoteId, { isRead: read }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["external-messages"] })
-      await qc.invalidateQueries({ queryKey: ["message"] })
-      await qc.invalidateQueries({ queryKey: ["mail-external-folders"] })
-      await qc.invalidateQueries({ queryKey: ["folders"] })
-      await qc.invalidateQueries({ queryKey: ["mail-stats"] })
+    mutationFn: async ({ id, remoteId, read }: { id: string; remoteId: string; read: boolean }) => {
+      if (!canWriteReadFlags()) return
+      if (!externalMessagesStoredLocally) return api.markExternalRead(id, remoteId, read)
+      await readSession.write(
+        selectedExternalAccount?.mailboxId || activeMailboxId,
+        [{ id: remoteId, isRead: !read }],
+        read,
+        canWriteReadFlags
+      )
     },
-    onError: (error) => toast({ title: "操作失败", description: errorMessage(error) }),
+    onMutate: ({ remoteId, read }) => {
+      if (canWriteReadFlags()) updateCachedMessage(remoteId, { isRead: read })
+      return readSession
+    },
+    onSettled: async (remoteResult, error, { id }, session) => {
+      if (session !== readSession || !canWriteReadFlags()) return
+      if (error) toast({ title: "操作失败", description: errorMessage(error) })
+      await Promise.all([
+        refreshExternalReadFlags(id),
+        remoteResult && qc.invalidateQueries({ queryKey: ["folders"] }),
+        remoteResult && qc.invalidateQueries({ queryKey: ["mail-stats"] }),
+      ])
+    },
   })
   const addLabel = useMutation({
     mutationFn: ({ id, label }: { id: string; label: MailLabel }) =>
@@ -1029,22 +1161,40 @@ export function MailPage() {
       }),
     onSettled: () => setSendQueuePendingId(""),
   })
+  async function writeReadBatch(items: MailMessage[], read: boolean) {
+    if (!canOrganizeSelectedMailbox || !canWriteReadFlags()) return false
+    const external = mailView === "external" ? selectedExternalAccount : undefined
+    if (mailView === "external" && !externalMessagesStoredLocally) return false
+    const mailboxId = external?.mailboxId || activeMailboxId
+    try {
+      await readSession.write(mailboxId, items, read, canWriteReadFlags)
+    } finally {
+      if (canWriteReadFlags()) {
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ["labels", mailboxId] }),
+          external && refreshExternalReadFlags(external.id),
+        ])
+      }
+    }
+    return canWriteReadFlags()
+  }
+  type MarkAllReadRequest = { items: MailMessage[]; session: typeof readSession }
   const markAllRead = useMutation({
-    mutationFn: async (items: MailMessage[]) => {
+    mutationFn: async ({ items, session }: MarkAllReadRequest) => {
+      if (session !== readSession) return
       const unread = items.filter((message) => !message.isRead)
-      await runWithConcurrency(unread, 4, (message) => api.markRead(message.id, true))
-      return unread.length
+      if (await writeReadBatch(unread, true)) return unread.length
     },
-    onSuccess: async (count) => {
-      await qc.invalidateQueries({ queryKey: ["messages"] })
-      await qc.invalidateQueries({ queryKey: ["folders"] })
-      await qc.invalidateQueries({ queryKey: ["mail-stats"] })
-      await qc.invalidateQueries({ queryKey: ["labels"] })
+    onSuccess: (count, { session }) => {
+      if (count === undefined || session !== readSession || !canWriteReadFlags()) return
       toast({
         title: count > 0 ? uiMessage("已标记 {0} 封邮件为已读", [count]) : "当前没有未读邮件",
       })
     },
-    onError: (error) => toast({ title: "操作失败", description: errorMessage(error) }),
+    onError: (error, { session }) => {
+      if (session === readSession && canWriteReadFlags())
+        toast({ title: "操作失败", description: errorMessage(error) })
+    },
   })
 
   React.useEffect(() => {
@@ -1224,6 +1374,7 @@ export function MailPage() {
       !mailRefreshInterval ||
       !activeMailboxId ||
       !canReadMail ||
+      !sharedSelectionReady ||
       mailView === "scheduled" ||
       mailView === "sendQueue"
     )
@@ -1234,28 +1385,17 @@ export function MailPage() {
     let stopped = false
     let inFlight = false
     const probeFirstPage = async () => {
-      if (inFlight) return
+      if (inFlight || stopped) return
+      const queryKey =
+        mailView === "external"
+          ? ["external-messages", selectedExternalAccountId, externalFolder, query, messagePageSize]
+          : ["messages", activeMailboxId, mailView, folder, selectedLabelId, query, messagePageSize]
+      const initial = qc.getQueryData<InfiniteData<MailListResponse>>(queryKey)
+      if (!initial?.pages[0] || qc.isFetching({ queryKey, exact: true })) return
       inFlight = true
       setListAutoRefreshing(true)
+      let received = false
       try {
-        const queryKey =
-          mailView === "external"
-            ? [
-                "external-messages",
-                selectedExternalAccountId,
-                externalFolder,
-                query,
-                messagePageSize,
-              ]
-            : [
-                "messages",
-                activeMailboxId,
-                mailView,
-                folder,
-                selectedLabelId,
-                query,
-                messagePageSize,
-              ]
         const nextPage =
           mailView === "external"
             ? await api.externalMessages(
@@ -1276,8 +1416,19 @@ export function MailPage() {
                     messagePageSize
                   )
                 : await api.messages(folder, query, "", activeMailboxId, messagePageSize)
+        received = true
         const current = qc.getQueryData<InfiniteData<MailListResponse>>(queryKey)
-        if (current?.pages[0] && JSON.stringify(current.pages[0]) !== JSON.stringify(nextPage)) {
+        // A switch, mutation or competing refetch may supersede this probe.
+        // Do not let an old result overwrite the newer cache.
+        if (stopped || current !== initial || qc.isFetching({ queryKey, exact: true })) return
+        if (JSON.stringify(initial.pages[0]) === JSON.stringify(nextPage)) return
+        if (initial.pages.length === 1) {
+          qc.setQueryData<InfiniteData<MailListResponse>>(queryKey, {
+            ...initial,
+            pages: [nextPage],
+          })
+        } else {
+          // Rebuild subsequent cursors if earlier messages changed.
           await qc.invalidateQueries({ queryKey, exact: true })
         }
       } catch {
@@ -1285,10 +1436,8 @@ export function MailPage() {
       } finally {
         inFlight = false
         if (!stopped) {
-          setLastAutoRefreshAt(new Date())
-          window.setTimeout(() => {
-            if (!stopped) setListAutoRefreshing(false)
-          }, 600)
+          if (received) setLastAutoRefreshAt(new Date())
+          setListAutoRefreshing(false)
         }
       }
     }
@@ -1311,6 +1460,7 @@ export function MailPage() {
     query,
     selectedExternalAccountId,
     selectedLabelId,
+    sharedSelectionReady,
   ])
 
   React.useEffect(() => {
@@ -1375,15 +1525,17 @@ export function MailPage() {
   })
   const unreadCount = allMessages.filter((message) => !message.isRead).length
   const starredCount =
-    mailStats.data?.starredMessages ?? (mailView === "starred" ? allMessages.length : 0)
-  const scheduledItems = scheduledSends.data?.items || []
+    (selectedMailboxOwned && hasPermission(user, "mail.stats.view")
+      ? mailStats.data?.starredMessages
+      : undefined) ?? (mailView === "starred" ? allMessages.length : 0)
+  const scheduledItems = canScheduleSelectedMailbox ? scheduledSends.data?.items || [] : []
   const scheduledDraftIds = new Set(
-    scheduledItems
-      .map((item) => item.draftId)
-      .filter((draftId): draftId is string => Boolean(draftId))
+    canScheduleSelectedMailbox ? scheduledSummary.data?.draftIds || [] : []
   )
-  const scheduledCount = scheduledItems.length
-  const scheduledQuery = query.trim().toLowerCase()
+  const scheduledCount = canScheduleSelectedMailbox
+    ? (scheduledSummary.data?.count ?? scheduledItems.length)
+    : 0
+  const scheduledQuery = searchInput.trim().toLowerCase()
   const visibleScheduledItems = scheduledQuery
     ? scheduledItems.filter((item) =>
         [item.subject, item.snippet, ...(item.to || [])]
@@ -1392,10 +1544,8 @@ export function MailPage() {
           .includes(scheduledQuery)
       )
     : scheduledItems
-  const sendQueueItems = sendQueue.data?.items || []
-  const sendQueueCount = sendQueueItems.filter(
-    (item) => item.status === "failed" || item.status === "queued" || item.status === "sending"
-  ).length
+  const sendQueueItems = canViewSendQueue ? sendQueue.data?.items || [] : []
+  const sendQueueCount = canViewSendQueue ? (sendQueueSummary.data?.count ?? 0) : 0
   const visibleSendQueueItems = sendQueueItems
   const includeStarredView =
     selectedMailboxOwned ||
@@ -1513,11 +1663,13 @@ export function MailPage() {
     await runConfirmedBulkAction(action, ids)
   }
   async function runConfirmedBulkAction(action: BulkAction, ids: string[]) {
+    const updatingRead = action === "read" || action === "unread"
     setBulkPending(true)
     try {
-      if (action === "read" || action === "unread") {
-        const read = action === "read"
-        await runWithConcurrency(ids, 4, (id) => api.markRead(id, read))
+      if (updatingRead) {
+        const selectedIds = new Set(ids)
+        const items = allMessages.filter((item) => selectedIds.has(item.id))
+        if (!(await writeReadBatch(items, action === "read"))) return
       } else if (action === "star" || action === "unstar") {
         const starred = action === "star"
         await runWithConcurrency(ids, 4, (id) => api.star(id, starred))
@@ -1530,9 +1682,10 @@ export function MailPage() {
       if (selectedId && ids.includes(selectedId)) setSelectedId(null)
       setCompactSelectedIds([])
       setPendingConfirm(null)
-      await refreshMailData()
+      if (!updatingRead) await refreshMailData()
       toast({ title: uiMessage("已处理 {0} 封邮件", [ids.length]) })
     } catch (error) {
+      if (updatingRead && !canWriteReadFlags()) return
       toast({
         title: "批量操作失败",
         description: errorMessage(error),
@@ -1555,11 +1708,35 @@ export function MailPage() {
     setComposeDraft(draft || { key: `new-${Date.now()}` })
     setComposeOpen(true)
   }
-  function openReply(message: MailMessage) {
+  function openReply(message: MailMessage, all = false) {
     if (!canSendSelectedMailbox) return
+    const self = [
+      selectedMailbox?.address,
+      message.externalAccountId ? selectedExternalAccount?.username : undefined,
+      message.externalAccountId ? selectedExternalAccount?.oauthEmail : undefined,
+    ]
+      .map((address) => extractAddress(address).toLowerCase())
+      .filter(Boolean)
+    const seen = new Set(self)
+    const unique = (addresses: string[]) =>
+      cleanAddressList(addresses).filter((address) => {
+        const normalized = address.toLowerCase()
+        if (seen.has(normalized)) return false
+        seen.add(normalized)
+        return true
+      })
+    const sent =
+      message.folder.toLowerCase() === "sent" &&
+      self.includes(extractAddress(message.from).toLowerCase())
+    const to = unique(sent ? message.to : [message.from, ...(all ? message.to : [])])
+    const cc = all ? unique(message.cc) : []
+    // Never copy Bcc recipients, and do not silently send to the current
+    // account when replying to its own sent message.
     openCompose({
       key: `reply-${message.id}-${Date.now()}`,
-      to: message.from,
+      replyToMessageId: message.messageId,
+      to: to.join(", "),
+      cc: cc.join(", "),
       subject: withPrefix(message.subject, "Re:"),
       ...quoteMessage(message),
     })
@@ -1574,16 +1751,37 @@ export function MailPage() {
   }
   async function openDraft(message: MailMessage) {
     if (!canManageSelectedDrafts) return
-    if (scheduledDraftIds.has(message.id)) {
-      toast({ title: "这封草稿已在待发送队列中", description: "请先取消定时发送，再继续编辑。" })
-      openScheduled()
-      return
-    }
+    const stillInScope = () =>
+      draftReadScope.current.mailboxId === activeMailboxId && draftReadScope.current.canManage
     try {
+      await waitForDraftWrite(message.id)
+      if (!stillInScope()) return
+      if (canScheduleSelectedMailbox) {
+        // A draft can be opened before the deferred sidebar request settles.
+        // Recheck the selected mailbox before opening an editor.
+        const summary = await qc.fetchQuery({
+          queryKey: ["scheduled-sends", activeMailboxId, "summary"],
+          queryFn: () => api.scheduledSendsSummary(activeMailboxId),
+          staleTime: 0,
+        })
+        if (!stillInScope()) return
+        if (summary.draftIds.includes(message.id)) {
+          toast({
+            title: "这封草稿已在待发送队列中",
+            description: "请先取消定时发送，再继续编辑。",
+          })
+          openScheduled()
+          return
+        }
+      }
       const detail = await api.message(message.id, { markRead: false })
+      if (!stillInScope()) return
+      const files = await attachmentFilesFromMessage(detail)
+      if (!stillInScope()) return
       openCompose({
         key: `draft-${detail.id}-${Date.now()}`,
         id: detail.id,
+        replyToMessageId: detail.replyToMessageId,
         mailboxId: detail.mailboxId,
         to: detail.to.join(", "),
         cc: detail.cc.join(", "),
@@ -1591,7 +1789,7 @@ export function MailPage() {
         subject: detail.subject === "(无主题)" ? "" : detail.subject,
         text: detail.bodyText || "",
         html: detail.bodyHtml || "",
-        files: await attachmentFilesFromMessage(detail),
+        files,
         isDraft: true,
       })
       setSelectedId(null)
@@ -1812,7 +2010,14 @@ export function MailPage() {
           remoteId: message.id,
           read: !message.isRead,
         })
-      else markRead.mutate({ id: message.id, read: !message.isRead })
+      else
+        markRead.mutate({
+          id: message.id,
+          read: !message.isRead,
+          mailboxId: message.mailboxId || activeMailboxId,
+          previousRead: message.isRead,
+          userId: user?.id,
+        })
       return
     }
     if (action === "star") {
@@ -1872,17 +2077,21 @@ export function MailPage() {
     if (message && !message.isRead && canOrganizeSelectedMailbox) {
       if (mailView === "external" && selectedExternalAccountId)
         markExternalRead.mutate({ id: selectedExternalAccountId, remoteId: message.id, read: true })
-      else markRead.mutate({ id: message.id, read: true })
+      else
+        markRead.mutate({
+          id: message.id,
+          read: true,
+          mailboxId: message.mailboxId || activeMailboxId,
+          previousRead: message.isRead,
+          userId: user?.id,
+        })
     }
   }
   async function refreshMail() {
     if (refreshing || autoRefreshing) return
     setRefreshing(true)
     try {
-      await Promise.all([
-        refreshMailData(),
-        new Promise((resolve) => window.setTimeout(resolve, 500)),
-      ])
+      await refreshMailData()
       setLastAutoRefreshAt(new Date())
     } finally {
       setRefreshing(false)
@@ -2538,10 +2747,16 @@ export function MailPage() {
           <ScrollArea className="min-h-0 flex-1">
             <div className="p-6">
               <MailRisk message={selected} onRestore={restoreSpam} restoring={move.isPending} />
-              <HostMessageDetail
+              <ConversationReading
+                key={`thread-reader:${threadScope}:${selected.id}`}
                 selected={selected}
+                items={conversationMessages}
+                threadScope={threadScope}
                 language={language}
                 canDownloadAttachments={canDownloadAttachments}
+                canSend={canSendSelectedMailbox && selected.folder !== "Drafts"}
+                onReply={openReply}
+                onForward={openForward}
               />
             </div>
           </ScrollArea>
@@ -2570,7 +2785,7 @@ export function MailPage() {
       items={visibleScheduledItems}
       total={scheduledItems.length}
       loading={scheduledSends.isLoading}
-      query={query}
+      query={searchInput}
       cancelingId={cancelingScheduledId}
       onCancel={(item) => cancelScheduledSend.mutate(item)}
     />
@@ -2649,7 +2864,8 @@ export function MailPage() {
       selectedId={selectedId}
       selected={selected}
       detailLoading={detail.isLoading}
-      threadMessages={thread.data?.items || []}
+      threadMessages={conversationMessages}
+      threadScope={threadScope}
       labels={labelItems}
       labelPending={addLabel.isPending || removeLabel.isPending}
       onSelect={openMessage}
@@ -2683,7 +2899,13 @@ export function MailPage() {
               remoteId: message.id,
               read: !message.isRead,
             })
-          : markRead.mutate({ id: message.id, read: !message.isRead })
+          : markRead.mutate({
+              id: message.id,
+              read: !message.isRead,
+              mailboxId: message.mailboxId || activeMailboxId,
+              previousRead: message.isRead,
+              userId: user?.id,
+            })
       }
       onAddLabel={(message, label) => addLabel.mutate({ id: message.id, label })}
       onRemoveLabel={(message, labelId) => removeLabel.mutate({ id: message.id, labelId })}
@@ -2747,7 +2969,7 @@ export function MailPage() {
                 variant="outline"
                 size="sm"
                 disabled={!activeMailboxId || markAllRead.isPending || unreadCount === 0}
-                onClick={() => markAllRead.mutate(allMessages)}
+                onClick={() => markAllRead.mutate({ items: allMessages, session: readSession })}
               >
                 <MailCheck className="h-4 w-4" />
                 {uiText("全部已读")}
@@ -2776,8 +2998,7 @@ export function MailPage() {
     <div className="relative w-full max-w-md">
       <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
       <Input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
+        {...searchInputProps}
         placeholder={
           mailView === "external"
             ? uiText("搜索远端邮件")
@@ -2899,8 +3120,7 @@ export function MailPage() {
                   >
                     <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
-                      value={query}
-                      onChange={(e) => setQuery(e.target.value)}
+                      {...searchInputProps}
                       placeholder={
                         mailView === "external"
                           ? uiText("搜索远端邮件")
@@ -4533,6 +4753,7 @@ function CompactMailView({
   selectedId,
   selected,
   threadMessages,
+  threadScope,
   detailLoading,
   labels,
   labelPending,
@@ -4582,6 +4803,7 @@ function CompactMailView({
   selectedId: string | null
   selected?: MailMessage
   threadMessages: MailMessage[]
+  threadScope: string
   detailLoading: boolean
   labels: MailLabel[]
   labelPending: boolean
@@ -4596,7 +4818,7 @@ function CompactMailView({
   restoreSpam?: () => void
   restoringSpam: boolean
   onStar: (message: MailMessage) => void
-  onReply: (message: MailMessage) => void
+  onReply: (message: MailMessage, all?: boolean) => void
   onForward: (message: MailMessage) => void
   onSendTimeline: (message: MailMessage) => void
   onArchive: (message: MailMessage) => void
@@ -4627,6 +4849,7 @@ function CompactMailView({
       <CompactMessageDetail
         selected={selected}
         threadMessages={threadMessages}
+        threadScope={threadScope}
         loading={detailLoading}
         labels={labels}
         labelPending={labelPending}
@@ -4730,6 +4953,7 @@ function CompactMessageDetail({
   restoringSpam,
   selected,
   threadMessages,
+  threadScope,
   loading,
   labels,
   labelPending,
@@ -4754,6 +4978,7 @@ function CompactMessageDetail({
 }: {
   selected?: MailMessage
   threadMessages: MailMessage[]
+  threadScope: string
   loading: boolean
   labels: MailLabel[]
   labelPending: boolean
@@ -4764,7 +4989,7 @@ function CompactMessageDetail({
   restoringSpam: boolean
   onSelect: (id: string | null) => void
   onStar: (message: MailMessage) => void
-  onReply: (message: MailMessage) => void
+  onReply: (message: MailMessage, all?: boolean) => void
   onForward: (message: MailMessage) => void
   onSendTimeline: (message: MailMessage) => void
   onArchive: (message: MailMessage) => void
@@ -5014,41 +5239,240 @@ function CompactMessageDetail({
             </div>
             <div className="py-6 sm:py-8">
               <MailRisk message={selected} onRestore={restoreSpam} restoring={restoringSpam} />
-              {threadMessages.length > 1 && (
-                <div className="mb-5 rounded-lg border bg-muted/20 p-3">
-                  <div className="mb-2 text-sm font-medium">
-                    {uiText("同会话邮件 ({0})", [threadMessages.length])}
-                  </div>
-                  <div className="space-y-1">
-                    {threadMessages
-                      .filter((item) => item.id !== selected.id)
-                      .map((item) => (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          key={item.id}
-                          onClick={() => onSelect(item.id)}
-                          className="h-auto w-full justify-start truncate px-2 py-1 text-left text-sm font-normal"
-                        >
-                          {item.subject || uiText("(无主题)")}{" "}
-                          <span className="ml-1 text-muted-foreground">
-                            {formatDate(item.receivedAt)}
-                          </span>
-                        </Button>
-                      ))}
-                  </div>
-                </div>
-              )}
-              <HostMessageDetail
+              <ConversationReading
+                key={`thread-reader:${threadScope}:${selected.id}`}
                 selected={selected}
+                items={threadMessages}
+                threadScope={threadScope}
                 language={language}
                 canDownloadAttachments={canDownloadAttachments}
+                canSend={canSend && selected.folder !== "Drafts"}
+                onReply={onReply}
+                onForward={onForward}
               />
             </div>
           </div>
         </ScrollArea>
       )}
     </div>
+  )
+}
+
+type ConversationActions = {
+  canSend: boolean
+  onReply: (message: MailMessage, all?: boolean) => void
+  onForward: (message: MailMessage) => void
+}
+
+function ConversationReplyActions({
+  message,
+  canSend,
+  onReply,
+  onForward,
+}: ConversationActions & { message: MailMessage }) {
+  if (!canSend || message.folder === "Drafts") return null
+  return (
+    <div className="mt-4 flex flex-wrap gap-2 border-t pt-3">
+      <Button variant="outline" size="sm" onClick={() => onReply(message)}>
+        <Reply className="h-4 w-4" />
+        {uiText("回复")}
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => onReply(message, true)}>
+        <Reply className="h-4 w-4" />
+        {uiText("回复全部")}
+      </Button>
+      <Button variant="outline" size="sm" onClick={() => onForward(message)}>
+        <Forward className="h-4 w-4" />
+        {uiText("转发")}
+      </Button>
+    </div>
+  )
+}
+
+function ConversationHeader({ message }: { message: MailMessage }) {
+  return (
+    <span className="block min-w-0 flex-1 space-y-1 text-left">
+      <span className="flex flex-wrap items-center justify-between gap-2">
+        <span
+          data-lanqin-i18n-ignore
+          className="min-w-0 break-all font-medium"
+          title={senderTitle(message)}
+        >
+          {senderDisplayName(message)}{" "}
+          <span className="font-normal text-muted-foreground">{senderAddress(message)}</span>
+        </span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {formatDate(message.receivedAt)}
+        </span>
+      </span>
+      <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        {message.folder === "Sent" && <Badge variant="outline">{uiText("已发送")}</Badge>}
+        <span data-lanqin-i18n-ignore className="min-w-0 truncate">
+          {message.subject || uiText("(无主题)")}
+        </span>
+      </span>
+      {message.snippet && (
+        <span
+          data-lanqin-i18n-ignore
+          className="line-clamp-2 whitespace-normal break-words text-xs text-muted-foreground"
+        >
+          {message.snippet}
+        </span>
+      )}
+    </span>
+  )
+}
+
+function HistoricalConversationMessage({
+  summary,
+  threadScope,
+  language,
+  canDownloadAttachments,
+  ...actions
+}: ConversationActions & {
+  summary: MailMessage
+  threadScope: string
+  language: Language
+  canDownloadAttachments: boolean
+}) {
+  const [expanded, setExpanded] = React.useState(false)
+  const contentId = React.useId()
+  // Mount the fetch only after an explicit expand; never mark historical mail
+  // read. Unmount on close and discard cached detail at the access boundary.
+  return (
+    <section className="rounded-md border">
+      <Button
+        type="button"
+        variant="ghost"
+        aria-expanded={expanded}
+        aria-controls={contentId}
+        className="h-auto w-full justify-start whitespace-normal p-3"
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <ChevronDown
+          className={cn("h-4 w-4 shrink-0 transition-transform", !expanded && "-rotate-90")}
+        />
+        <ConversationHeader message={summary} />
+      </Button>
+      <div id={contentId} hidden={!expanded}>
+        {expanded && (
+          <HistoricalConversationBody
+            key={`${threadScope}:${summary.id}`}
+            summary={summary}
+            threadScope={threadScope}
+            language={language}
+            canDownloadAttachments={canDownloadAttachments}
+            {...actions}
+          />
+        )}
+      </div>
+    </section>
+  )
+}
+
+function HistoricalConversationBody({
+  summary,
+  threadScope,
+  language,
+  canDownloadAttachments,
+  ...actions
+}: ConversationActions & {
+  summary: MailMessage
+  threadScope: string
+  language: Language
+  canDownloadAttachments: boolean
+}) {
+  const message = useQuery({
+    queryKey: ["message-thread-member", threadScope, summary.id],
+    queryFn: () => api.message(summary.id, { markRead: false }),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: "always",
+    retry: false,
+  })
+  if (message.isFetching)
+    return (
+      <div className="p-4">
+        <Skeleton className="h-24 w-full" />
+      </div>
+    )
+  if (message.isError || !message.data || message.data.mailboxId !== summary.mailboxId) {
+    return (
+      <div className="flex flex-wrap items-center gap-2 border-t p-3 text-sm" role="status">
+        {uiText("无法加载历史邮件")}
+        <Button variant="outline" size="sm" onClick={() => void message.refetch()}>
+          {uiText("重试")}
+        </Button>
+      </div>
+    )
+  }
+  return (
+    <div className="border-t p-3 sm:p-4">
+      <MailRisk message={message.data} restoring={false} />
+      <HostMessageDetail
+        selected={message.data}
+        language={language}
+        canDownloadAttachments={canDownloadAttachments}
+      />
+      <ConversationReplyActions message={message.data} {...actions} />
+    </div>
+  )
+}
+
+function ConversationReading({
+  selected,
+  items,
+  threadScope,
+  language,
+  canDownloadAttachments,
+  ...actions
+}: ConversationActions & {
+  selected: MailMessage
+  items: MailMessage[]
+  threadScope: string
+  language: Language
+  canDownloadAttachments: boolean
+}) {
+  const members = items.filter(
+    (item) => item.id !== selected.id && item.mailboxId === selected.mailboxId
+  )
+  const current = (
+    <>
+      <HostMessageDetail
+        selected={selected}
+        language={language}
+        canDownloadAttachments={canDownloadAttachments}
+      />
+      <ConversationReplyActions message={selected} {...actions} />
+    </>
+  )
+  if (!members.length) return current
+  const ordered = [...members, selected].sort(
+    (a, b) => Date.parse(a.receivedAt) - Date.parse(b.receivedAt) || a.id.localeCompare(b.id)
+  )
+  return (
+    <section className="space-y-2">
+      <h2 className="mb-2 text-sm font-medium">{uiText("同会话邮件 ({0})", [ordered.length])}</h2>
+      {ordered.map((item) =>
+        item.id === selected.id ? (
+          <section key={item.id} className="rounded-md border">
+            <div className="border-b p-3">
+              <ConversationHeader message={selected} />
+            </div>
+            <div className="p-3 sm:p-4">{current}</div>
+          </section>
+        ) : (
+          <HistoricalConversationMessage
+            key={item.id}
+            summary={item}
+            threadScope={threadScope}
+            language={language}
+            canDownloadAttachments={canDownloadAttachments}
+            {...actions}
+          />
+        )
+      )}
+    </section>
   )
 }
 
@@ -5955,6 +6379,15 @@ function MessageRow({
           </div>
           <div className="mb-1 flex min-w-0 items-center gap-2">
             <span className="min-w-0 truncate text-sm">{message.subject}</span>
+            {(message.threadCount || 0) > 1 && (
+              <Badge
+                variant="outline"
+                className="h-5 shrink-0 rounded-md px-1.5 text-[11px] font-normal text-muted-foreground"
+                title={uiText("会话邮件数")}
+              >
+                {uiText("会话 {0} 封", [message.threadCount || 0])}
+              </Badge>
+            )}
             {scheduled && (
               <Badge
                 variant="secondary"
@@ -6037,8 +6470,8 @@ function ComposeDialog({
   const { toast } = useToast()
   const qc = useQueryClient()
   const [files, setFiles] = React.useState<File[]>([])
-  const [draftAttachments, setDraftAttachments] = React.useState<SendPayload["attachments"]>([])
   const [attachmentsTouched, setAttachmentsTouched] = React.useState(false)
+  const [attachmentRevision, setAttachmentRevision] = React.useState(0)
   const [draftId, setDraftId] = React.useState(draft?.id || "")
   const [toValue, setToValue] = React.useState(draft?.to || "")
   const [ccValue, setCcValue] = React.useState(draft?.cc || "")
@@ -6051,7 +6484,10 @@ function ComposeDialog({
   const [scheduleDialogOpen, setScheduleDialogOpen] = React.useState(false)
   const [sendIntent, setSendIntent] = React.useState<ComposeSendIntent | null>(null)
   const sendStartedRef = React.useRef(false)
-  const lastSavedPayloadRef = React.useRef("")
+  const sessionRef = React.useRef<ComposeDraftSession | null>(null)
+  const sessionSequence = React.useRef(0)
+  const [saveRevision, setSaveRevision] = React.useState(0)
+  const [preparing, setPreparing] = React.useState(false)
   const [showCc, setShowCc] = React.useState(Boolean(draft?.cc))
   const [showBcc, setShowBcc] = React.useState(Boolean(draft?.bcc))
   const [sendSeparately, setSendSeparately] = React.useState(false)
@@ -6067,22 +6503,29 @@ function ComposeDialog({
   const [body, setBody] = React.useState<ComposerValue>(() =>
     draft?.html !== undefined ? htmlComposerValue(draft.html) : plainTextComposerValue(composerText)
   )
+  // A late default-signature fetch must not reset a composer that already
+  // contains files or recipient/body edits. The editor handles default changes.
+  const composerTextRef = React.useRef(composerText)
+  React.useLayoutEffect(() => {
+    composerTextRef.current = composerText
+  }, [composerText])
   const activeMailboxId = draft?.mailboxId || mailbox?.id || ""
   const maxAttachmentBytes = attachmentLimitBytes(limits)
   const maxAttachmentText = maxAttachmentBytes > 0 ? formatBytes(maxAttachmentBytes) : "不限"
-  const composePayload = React.useMemo<DraftPayload>(
+  const composePayload = React.useMemo<ComposeFields>(
     () => ({
       mailboxId: activeMailboxId,
+      replyToMessageId: draft?.replyToMessageId,
       to: splitEmails(toValue),
       cc: showCc ? splitEmails(ccValue) : [],
       bcc: showBcc ? splitEmails(bccValue) : [],
       subject: subjectValue,
       text: body.text,
       html: body.html || plainTextToHtml(body.text),
-      ...(attachmentsTouched ? { attachments: draftAttachments } : {}),
     }),
     [
       activeMailboxId,
+      draft?.replyToMessageId,
       toValue,
       showCc,
       ccValue,
@@ -6090,10 +6533,20 @@ function ComposeDialog({
       bccValue,
       subjectValue,
       body,
-      attachmentsTouched,
-      draftAttachments,
     ]
   )
+  // Never compare a JSON string containing complete attachment bodies. File
+  // identity tracks the attachment version independently of the small fields.
+  const fieldsKey = React.useMemo(() => JSON.stringify(composePayload), [composePayload])
+  const snapshot = React.useMemo<ComposeSnapshot>(
+    () => ({ fields: composePayload, fieldsKey, files, attachmentsTouched, attachmentRevision }),
+    [composePayload, fieldsKey, files, attachmentsTouched, attachmentRevision]
+  )
+  const snapshotRef = React.useRef(snapshot)
+  React.useLayoutEffect(() => {
+    snapshotRef.current = snapshot
+    sessionRef.current?.attachments.retain(snapshot.files)
+  }, [snapshot])
   const hasDraftContent =
     open &&
     !!activeMailboxId &&
@@ -6101,18 +6554,31 @@ function ComposeDialog({
       ccValue.trim() ||
       bccValue.trim() ||
       subjectValue.trim() ||
-      body.text.trim() ||
-      body.html.trim())
+      (signatureText &&
+      draft?.html === undefined &&
+      draft?.text === undefined &&
+      body.text.trim() === composerText.trim()
+        ? ""
+        : body.text.trim() || body.html.trim()) ||
+      files.length > 0 ||
+      draftId)
   const send = useMutation({
-    mutationFn: async (payloads: SendPayload[]) => {
+    gcTime: 0,
+    mutationFn: async ({
+      payloads,
+    }: {
+      payloads: SendPayload[]
+      draftId: string
+      sessionId: number
+    }) => {
       const sent: MailMessage[] = []
       for (const payload of payloads) sent.push(await api.send(payload))
       return sent
     },
-    onSuccess: async (_, payloads) => {
-      if (draftId) {
+    onSuccess: async (_, { payloads, draftId: sentDraftId, sessionId }) => {
+      if (sentDraftId) {
         try {
-          await api.deleteDraft(draftId)
+          await api.deleteDraft(sentDraftId)
         } catch {
           // The draft may already have been removed by another client.
         }
@@ -6121,50 +6587,96 @@ function ComposeDialog({
         title:
           payloads.length > 1 ? uiMessage("已分别发送 {0} 封邮件", [payloads.length]) : "发送成功",
       })
-      setFiles([])
-      setDraftId("")
-      onSent()
+      if (sessionRef.current?.id === sessionId) {
+        setFiles([])
+        setDraftId("")
+        onSent()
+      } else {
+        void qc.invalidateQueries({ queryKey: ["messages"] })
+        void qc.invalidateQueries({ queryKey: ["folders"] })
+        void qc.invalidateQueries({ queryKey: ["mail-stats"] })
+      }
     },
-    onError: (e) => toast({ title: "发送失败", description: errorMessage(e) }),
+    onError: (e, { sessionId }) => {
+      if (sessionRef.current?.id === sessionId) {
+        sendStartedRef.current = false
+        setSaveRevision((revision) => revision + 1)
+      }
+      toast({ title: "发送失败", description: errorMessage(e) })
+    },
   })
   const scheduleSend = useMutation({
-    mutationFn: (payload: SendPayload & { draftId?: string; sendAt: string }) =>
-      api.scheduleSend(payload),
-    onSuccess: (scheduled) => {
-      sendStartedRef.current = true
+    gcTime: 0,
+    mutationFn: ({
+      payload,
+    }: {
+      payload: SendPayload & { draftId?: string; sendAt: string }
+      sessionId: number
+    }) => api.scheduleSend(payload),
+    onSuccess: (scheduled, { sessionId }) => {
       toast({ title: uiMessage("已定时发送 {0}", [{ date: scheduled.sendAt }]) })
-      setScheduleDialogOpen(false)
-      setFiles([])
       void Promise.all([
         qc.invalidateQueries({ queryKey: ["messages"] }),
         qc.invalidateQueries({ queryKey: ["folders"] }),
         qc.invalidateQueries({ queryKey: ["mail-stats"] }),
         qc.invalidateQueries({ queryKey: ["scheduled-sends"] }),
       ])
-      onSent()
+      if (sessionRef.current?.id === sessionId) {
+        sendStartedRef.current = true
+        setScheduleDialogOpen(false)
+        setFiles([])
+        onSent()
+      }
     },
-    onError: (e) => toast({ title: "定时发送失败", description: errorMessage(e) }),
+    onError: (e, { sessionId }) => {
+      if (sessionRef.current?.id === sessionId) {
+        sendStartedRef.current = false
+        setSaveRevision((revision) => revision + 1)
+      }
+      toast({ title: "定时发送失败", description: errorMessage(e) })
+    },
   })
 
+  const resetSend = send.reset
+  const resetScheduleSend = scheduleSend.reset
   React.useEffect(() => {
-    if (!open) return
+    if (!open) {
+      setFiles([])
+      setSendIntent(null)
+      setScheduleDialogOpen(false)
+      setPreparing(false)
+      resetSend()
+      resetScheduleSend()
+      return
+    }
     sendStartedRef.current = false
     const nextShowCc = Boolean(draft?.cc)
     const nextShowBcc = Boolean(draft?.bcc)
     const nextBody =
       draft?.html !== undefined
         ? htmlComposerValue(draft.html)
-        : plainTextComposerValue(composerText)
-    lastSavedPayloadRef.current = JSON.stringify({
+        : plainTextComposerValue(composerTextRef.current)
+    const initialFiles = draft?.files || []
+    const initialKey = JSON.stringify({
       mailboxId: draft?.mailboxId || mailbox?.id || "",
+      replyToMessageId: draft?.replyToMessageId,
       to: splitEmails(draft?.to || ""),
       cc: nextShowCc ? splitEmails(draft?.cc || "") : [],
       bcc: nextShowBcc ? splitEmails(draft?.bcc || "") : [],
       subject: draft?.subject || "",
       text: nextBody.text,
       html: nextBody.html || plainTextToHtml(nextBody.text),
-      draftId: draft?.id || "",
     })
+    const session = new ComposeDraftSession(
+      ++sessionSequence.current,
+      draft?.id || "",
+      initialKey,
+      draft?.id ? 0 : -1
+    )
+    sessionRef.current = session
+    setPreparing(false)
+    setSendIntent(null)
+    setScheduleDialogOpen(false)
     setDraftId(draft?.id || "")
     setToValue(draft?.to || "")
     setCcValue(draft?.cc || "")
@@ -6176,14 +6688,19 @@ function ComposeDialog({
     setShowCc(nextShowCc)
     setShowBcc(nextShowBcc)
     setSendSeparately(false)
-    setFiles(draft?.files || [])
-    setDraftAttachments([])
-    setAttachmentsTouched(false)
+    setFiles(initialFiles)
+    setAttachmentRevision(0)
+    setAttachmentsTouched(!draft?.id && initialFiles.length > 0)
+    return () => {
+      session.attachments.close()
+      if (sessionRef.current === session) sessionRef.current = null
+    }
   }, [
     open,
     draft?.key,
     draft?.id,
     draft?.mailboxId,
+    draft?.replyToMessageId,
     draft?.to,
     draft?.cc,
     draft?.bcc,
@@ -6191,42 +6708,100 @@ function ComposeDialog({
     draft?.html,
     draft?.files,
     mailbox?.id,
-    composerText,
+    resetSend,
+    resetScheduleSend,
   ])
 
   React.useEffect(() => {
-    let cancelled = false
-    Promise.all(files.map(fileToAttachment)).then((attachments) => {
-      if (!cancelled) setDraftAttachments(attachments)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [files])
-
-  React.useEffect(() => {
-    if (!open || sendStartedRef.current || !hasDraftContent || !canManageDrafts) return
-    const payloadKey = JSON.stringify({ ...composePayload, draftId })
-    if (payloadKey === lastSavedPayloadRef.current) return
-    const timer = window.setTimeout(async () => {
-      try {
-        setDraftStatus("saving")
-        const saved = await api.saveDraft(composePayload, draftId || undefined)
-        setDraftId(saved.id)
-        lastSavedPayloadRef.current = JSON.stringify({ ...composePayload, draftId: saved.id })
-        setLastSavedAt(new Date())
-        setDraftStatus("saved")
-        await Promise.all([
-          qc.invalidateQueries({ queryKey: ["messages"] }),
-          qc.invalidateQueries({ queryKey: ["folders"] }),
-          qc.invalidateQueries({ queryKey: ["mail-stats"] }),
-        ])
-      } catch {
-        setDraftStatus("error")
+    const session = sessionRef.current
+    if (
+      !session ||
+      !open ||
+      sendStartedRef.current ||
+      !hasDraftContent ||
+      !canManageDrafts ||
+      session.pending ||
+      !session.needsSave(snapshot)
+    )
+      return
+    const current = () => sessionRef.current === session
+    const latest = () => current() && snapshotRef.current === snapshot && !sendStartedRef.current
+    const timer = window.setTimeout(() => {
+      if (!latest() || session.pending) return
+      let retry = false
+      const save = async () => {
+        try {
+          setDraftStatus("saving")
+          const payload = await session.savePayload(snapshot)
+          if (!latest()) {
+            if (current()) setDraftStatus("idle")
+            return
+          }
+          const saved = await trackDraftWrite(session.draftId, () => {
+            if (!latest()) throw new DOMException("Draft save cancelled", "AbortError")
+            return api.saveDraft(payload, session.draftId || undefined)
+          })
+          session.markSaved(snapshot, saved.id)
+          if (current()) {
+            setDraftId(saved.id)
+            setLastSavedAt(new Date())
+            setDraftStatus("saved")
+          }
+          void Promise.all([
+            qc.invalidateQueries({ queryKey: ["messages"] }),
+            qc.invalidateQueries({ queryKey: ["folders"] }),
+            qc.invalidateQueries({ queryKey: ["mail-stats"] }),
+          ])
+        } catch {
+          if (current()) {
+            setDraftStatus("error")
+            // Retrying an existing draft is idempotent. Never automatically
+            // repeat an ambiguous POST that might already have created a draft.
+            const retryKey = snapshot.fieldsKey + ":" + snapshot.attachmentRevision
+            if (latest() && session.draftId && session.retryKey !== retryKey) {
+              session.retryKey = retryKey
+              retry = true
+            }
+          }
+        } finally {
+          session.pending = null
+          if (current() && (retry || snapshotRef.current !== snapshot)) {
+            setSaveRevision((revision) => revision + 1)
+          }
+        }
       }
+      session.pending = save()
     }, 5000)
     return () => window.clearTimeout(timer)
-  }, [open, hasDraftContent, composePayload, draftId, qc, canManageDrafts])
+  }, [open, hasDraftContent, snapshot, saveRevision, qc, canManageDrafts])
+
+  // Wait for an in-flight draft write before starting a send, including a
+  // first POST whose newly created ID must be used by send/delete/schedule.
+  async function beginSend(
+    session: ComposeDraftSession,
+    prepared: ComposeSnapshot,
+    run: (savedDraftId: string) => void
+  ) {
+    if (
+      sessionRef.current !== session ||
+      snapshotRef.current !== prepared ||
+      sendStartedRef.current
+    )
+      return
+    sendStartedRef.current = true
+    setSendIntent(null)
+    setPreparing(true)
+    await session.pending
+    if (sessionRef.current !== session) return
+    if (snapshotRef.current !== prepared) {
+      sendStartedRef.current = false
+      setPreparing(false)
+      setSaveRevision((revision) => revision + 1)
+      return
+    }
+    setPreparing(false)
+    run(session.draftId)
+  }
 
   function buildSendWarnings(attachmentsCount: number) {
     const warnings: string[] = []
@@ -6278,6 +6853,7 @@ function ComposeDialog({
     }
     if (allowed.length > 0) {
       setAttachmentsTouched(true)
+      setAttachmentRevision((revision) => revision + 1)
       setFiles((current) => [...current, ...allowed])
     }
   }
@@ -6292,11 +6868,37 @@ function ComposeDialog({
     return false
   }
 
+  async function prepareAttachments(
+    session: ComposeDraftSession,
+    prepared: ComposeSnapshot,
+    errorTitle: string
+  ) {
+    session.preparing = true
+    setPreparing(true)
+    try {
+      const attachments = await session.attachments.get(prepared.files)
+      if (sessionRef.current !== session || snapshotRef.current !== prepared) return null
+      return attachments
+    } catch {
+      if (sessionRef.current === session && snapshotRef.current === prepared) {
+        toast({ title: errorTitle })
+      }
+      return null
+    } finally {
+      session.preparing = false
+      if (sessionRef.current === session) setPreparing(false)
+    }
+  }
+
   async function prepareSend() {
     if (!canSend) return
     if (!mailbox) return
     if (!attachmentsWithinLimit()) return
-    const attachments = await Promise.all(files.map(fileToAttachment))
+    const session = sessionRef.current
+    if (!session || session.preparing || sendStartedRef.current) return
+    const prepared = snapshot
+    const attachments = await prepareAttachments(session, prepared, "发送失败")
+    if (!attachments) return
     const to = splitEmails(toValue)
     const cc = showCc ? splitEmails(ccValue) : []
     const bcc = showBcc ? splitEmails(bccValue) : []
@@ -6304,6 +6906,7 @@ function ComposeDialog({
     const html = body.html || plainTextToHtml(text)
     const payload: SendPayload = {
       mailboxId: mailbox.id,
+      replyToMessageId: draft?.replyToMessageId,
       to,
       cc,
       bcc,
@@ -6327,9 +6930,9 @@ function ComposeDialog({
       confirmText: sendSeparately && payloads.length > 1 ? "继续分别发送" : "继续发送",
       warnings: buildSendWarnings(attachments.length),
       onConfirm: () => {
-        sendStartedRef.current = true
-        setSendIntent(null)
-        send.mutate(payloads)
+        void beginSend(session, prepared, (savedDraftId) =>
+          send.mutate({ payloads, draftId: savedDraftId, sessionId: session.id })
+        )
       },
     })
   }
@@ -6349,9 +6952,14 @@ function ComposeDialog({
       return
     }
     if (!attachmentsWithinLimit()) return
-    const attachments = await Promise.all(files.map(fileToAttachment))
+    const session = sessionRef.current
+    if (!session || session.preparing || sendStartedRef.current) return
+    const prepared = snapshot
+    const attachments = await prepareAttachments(session, prepared, "定时发送失败")
+    if (!attachments) return
     const payload: SendPayload & { draftId?: string; sendAt: string } = {
       mailboxId: mailbox.id,
+      replyToMessageId: draft?.replyToMessageId,
       to: splitEmails(toValue),
       cc: showCc ? splitEmails(ccValue) : [],
       bcc: showBcc ? splitEmails(bccValue) : [],
@@ -6359,7 +6967,6 @@ function ComposeDialog({
       text: body.text,
       html: body.html || plainTextToHtml(body.text),
       attachments,
-      draftId: draftId || undefined,
       sendAt,
     }
     confirmOrRun({
@@ -6368,9 +6975,12 @@ function ComposeDialog({
       defaultDescription: uiMessage("发送时间：{0}", [{ date: sendAt }]),
       warnings: buildSendWarnings(attachments.length),
       onConfirm: () => {
-        sendStartedRef.current = true
-        setSendIntent(null)
-        scheduleSend.mutate(payload)
+        void beginSend(session, prepared, (savedDraftId) =>
+          scheduleSend.mutate({
+            payload: { ...payload, draftId: savedDraftId || undefined },
+            sessionId: session.id,
+          })
+        )
       },
     })
   }
@@ -6507,6 +7117,7 @@ function ComposeDialog({
               onPickFiles={addFiles}
               onRemoveFile={(index) => {
                 setAttachmentsTouched(true)
+                setAttachmentRevision((revision) => revision + 1)
                 setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))
               }}
             />
@@ -6525,7 +7136,7 @@ function ComposeDialog({
                 type="button"
                 variant="outline"
                 className="min-h-10 px-3"
-                disabled={send.isPending || scheduleSend.isPending || !mailbox}
+                disabled={preparing || send.isPending || scheduleSend.isPending || !mailbox}
                 onClick={() => setScheduleDialogOpen(true)}
               >
                 <Calendar className="h-4 w-4" />
@@ -6533,7 +7144,7 @@ function ComposeDialog({
               </Button>
             )}
             {canSend && (
-              <Button className="min-h-10 px-4" disabled={send.isPending || !mailbox}>
+              <Button className="min-h-10 px-4" disabled={preparing || send.isPending || !mailbox}>
                 <Send className="h-4 w-4" />
                 {send.isPending ? uiText("发送中...") : uiText("发送")}
               </Button>
@@ -6542,7 +7153,7 @@ function ComposeDialog({
         </form>
         <ScheduleSendDialog
           open={scheduleDialogOpen}
-          pending={scheduleSend.isPending}
+          pending={preparing || scheduleSend.isPending}
           onOpenChange={setScheduleDialogOpen}
           onConfirm={scheduleAt}
         />
@@ -6551,7 +7162,7 @@ function ComposeDialog({
           title={sendIntent?.title || ""}
           description={sendIntent?.description}
           confirmText={sendIntent?.confirmText || uiText("继续")}
-          pending={send.isPending || scheduleSend.isPending}
+          pending={preparing || send.isPending || scheduleSend.isPending}
           onOpenChange={(nextOpen) => {
             if (!nextOpen) setSendIntent(null)
           }}
@@ -8045,28 +8656,20 @@ function attachmentLimitBytes(limits?: PermissionLimits) {
   const mb = limits?.maxAttachmentMb || 0
   return mb > 0 ? mb * 1024 * 1024 : 0
 }
-async function fileToAttachment(file: File) {
-  const buffer = await file.arrayBuffer()
-  let binary = ""
-  const bytes = new Uint8Array(buffer)
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i])
-  return {
-    filename: file.name,
-    contentType: file.type || "application/octet-stream",
-    contentBase64: btoa(binary),
-  }
-}
 async function attachmentFilesFromMessage(message: MailMessage) {
   if (!message.attachments?.length) return []
-  return Promise.all(
-    message.attachments.map(async (attachment) => {
-      const response = await fetch(`/api/mail/attachments/${attachment.id}`, {
-        credentials: "include",
-      })
-      const blob = await response.blob()
-      return new File([blob], attachment.filename, {
+  const files: File[] = []
+  for (const attachment of message.attachments) {
+    const response = await fetch(`/api/mail/attachments/${attachment.id}`, {
+      credentials: "include",
+    })
+    if (!response.ok) throw new Error("Attachment download failed")
+    const blob = await response.blob()
+    files.push(
+      new File([blob], attachment.filename, {
         type: attachment.contentType || blob.type || "application/octet-stream",
       })
-    })
-  )
+    )
+  }
+  return files
 }

@@ -246,9 +246,7 @@ func (a *App) installReactTheme(w http.ResponseWriter, r *http.Request, raw []by
 }
 
 func (a *App) saveVerifiedTheme(w http.ResponseWriter, r *http.Request, info themeInfo, encoded string) {
-	key := keyColumnSQL(a.cfg.DBDriver)
-	insert := insertIgnoreSQL(a.cfg.DBDriver, "INSERT INTO system_settings("+key+",value,updated_at) VALUES(?,?,?)", "("+key+")")
-	_, err := a.db.ExecContext(r.Context(), insert, themeSettingPrefix+info.ID, encoded, a.now().UTC().Format(time.RFC3339Nano))
+	_, err := insertSystemSettingIfAbsent(r.Context(), a.db, a.cfg.DBDriver, themeSettingPrefix+info.ID, encoded, a.now().UTC().Format(time.RFC3339Nano))
 	if err != nil {
 		respondError(w, 500, "theme storage unavailable")
 		return

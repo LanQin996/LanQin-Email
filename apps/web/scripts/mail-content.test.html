@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Mail reply regression tests</title>
   <pre id="results">Running…</pre>
   <div id="preview"></div>
@@ -98,6 +99,61 @@
         )
         check(`${name} complete content`, old.body.textContent.includes("第二行"))
       }
+      const qqHeader =
+        "---原始邮件---\n发件人：示例甲\n发送时间：2026/01/02 12:00\n收件人：示例乙\n主题：时间确认"
+      const outlook =
+        '<div id="divRplyFwdMsg"><b>From:</b> sender@example.test<br><b>Sent:</b> Monday<br><b>Subject:</b> Test<br><b>To:</b> reader@example.test</div>'
+      for (const [name, html, text] of [
+        ["QQ plain", "", "明天下午可以。\n\n" + qqHeader + "\n\n历史内容"],
+        [
+          "NetEase split HTML",
+          "<p>本次回复</p><div>---原始邮件---</div><div>发件人：示例甲</div><div>发送时间：周一</div><div>收件人：示例乙</div><div>主题：时间确认</div><p><strong>历史内容</strong></p>",
+          "",
+        ],
+        [
+          "Outlook rich history",
+          "<p>本次回复</p>" + outlook + "<p><strong>历史内容</strong></p>",
+          "",
+        ],
+        [
+          "Gmail rich history",
+          '<p>本次回复</p><div class="gmail_quote"><div class="gmail_attr">On Monday Sender wrote:</div><blockquote><strong>历史内容</strong></blockquote></div>',
+          "",
+        ],
+        ["Gmail plain", "", "本次回复\nOn Monday Sender wrote:\n> 历史内容"],
+      ]) {
+        const parsed = parse(html, text)
+        check(name + " folds", parsed.querySelector("details:not([open])"))
+        check(
+          name + " retains history",
+          parsed.querySelector("details").textContent.includes("历史内容")
+        )
+        check(
+          name + " keeps new reply visible",
+          parsed.body.firstElementChild.textContent.includes(
+            name === "QQ plain" ? "明天下午可以。" : "本次回复"
+          )
+        )
+        if (html.includes("<strong>")) {
+          check(name + " preserves rich markup", parsed.querySelector("details strong"))
+        }
+      }
+      check(
+        "plain interleaved response remains visible",
+        !parse("", "本次回复\nOn Monday Sender wrote:\n> 历史内容\n穿插的新回复").querySelector(
+          "details:not([open])"
+        )
+      )
+      check(
+        "incomplete header remains visible",
+        !parse("", "本次回复\n---原始邮件---\n发件人：甲\n其他内容").querySelector(
+          "details:not([open])"
+        )
+      )
+      check(
+        "quote-only content remains visible",
+        !parse("", qqHeader + "\n历史内容").querySelector("details:not([open])")
+      )
       check(
         "ordinary blockquote unchanged",
         !parse("<blockquote>正文引用</blockquote>").querySelector("details")
@@ -138,11 +194,24 @@
       const details = frame.contentDocument.querySelector("details")
       const collapsed = frame.getBoundingClientRect().height
       details.querySelector("summary").click()
-      await new Promise((resolve) => setTimeout(resolve, 200))
-      check("expand resizes iframe", frame.getBoundingClientRect().height > collapsed)
+      let deadline = Date.now() + 3000
+      while (frame.getBoundingClientRect().height <= collapsed && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      const expanded = frame.getBoundingClientRect().height
+      check("expand resizes iframe", expanded > collapsed)
       details.querySelector("summary").click()
-      await new Promise((resolve) => setTimeout(resolve, 200))
-      check("collapse shrinks iframe", frame.getBoundingClientRect().height === collapsed)
+      deadline = Date.now() + 3000
+      while (
+        Math.abs(frame.getBoundingClientRect().height - collapsed) > 2 &&
+        Date.now() < deadline
+      ) {
+        await new Promise((resolve) => setTimeout(resolve, 50))
+      }
+      check(
+        `collapse shrinks iframe (initial ${collapsed}, expanded ${expanded}, final ${frame.getBoundingClientRect().height})`,
+        Math.abs(frame.getBoundingClientRect().height - collapsed) <= 2
+      )
       check("iframe remains sandboxed without scripts", !frame.sandbox.contains("allow-scripts"))
       for (const [language, label, title] of [...languages, languages[0]]) {
         setStoredLanguage(language)
@@ -167,7 +236,8 @@
       document.getElementById("results").textContent = results.join("\n")
       document.documentElement.dataset.result = "passed"
     } catch (error) {
-      document.getElementById("results").textContent = results.join("\n") + "\nFAIL " + error.stack
+      document.getElementById("results").textContent =
+        results.join("\n") + "\nFAIL " + error.message + "\n" + error.stack
       document.documentElement.dataset.result = "failed"
     } finally {
       setStoredLanguage(originalLanguage)

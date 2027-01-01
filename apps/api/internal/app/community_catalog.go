@@ -313,7 +313,7 @@ func (a *App) storeCatalog(ctx context.Context, signed signedCatalog) (int64, er
 	}
 	if previous.Sequence == cat.Sequence {
 		var existing string
-		if err = tx.QueryRowContext(ctx, "SELECT value FROM system_settings WHERE "+keyColumnSQL(a.cfg.DBDriver)+"=?", catalogCacheKey(key)).Scan(&existing); err != nil {
+		if err = readSystemSetting(ctx, tx, a.cfg.DBDriver, catalogCacheKey(key)).Scan(&existing); err != nil {
 			return 0, err
 		}
 		var last signedCatalog
@@ -322,9 +322,8 @@ func (a *App) storeCatalog(ctx context.Context, signed signedCatalog) (int64, er
 		}
 		return cat.Sequence, nil
 	}
-	column := keyColumnSQL(a.cfg.DBDriver)
 	var layoutsJSON string
-	if err = tx.QueryRowContext(ctx, "SELECT value FROM system_settings WHERE "+column+"=?", uiLayoutSettingKey).Scan(&layoutsJSON); err != nil {
+	if err = readSystemSetting(ctx, tx, a.cfg.DBDriver, uiLayoutSettingKey).Scan(&layoutsJSON); err != nil {
 		return 0, err
 	}
 	layouts := decodeStoredUILayouts(layoutsJSON)
@@ -334,7 +333,7 @@ func (a *App) storeCatalog(ctx context.Context, signed signedCatalog) (int64, er
 			continue
 		}
 		var encoded string
-		err = tx.QueryRowContext(ctx, "SELECT value FROM system_settings WHERE "+column+"=?", themeSettingPrefix+id).Scan(&encoded)
+		err = readSystemSetting(ctx, tx, a.cfg.DBDriver, themeSettingPrefix+id).Scan(&encoded)
 		if errors.Is(err, sql.ErrNoRows) {
 			continue
 		}
@@ -360,7 +359,7 @@ func (a *App) storeCatalog(ctx context.Context, signed signedCatalog) (int64, er
 		if err != nil {
 			return 0, err
 		}
-		if _, err = tx.ExecContext(ctx, systemSettingUpsertSQL(a.cfg.DBDriver), uiLayoutSettingKey, string(b), now); err != nil {
+		if _, err = upsertSystemSetting(ctx, tx, a.cfg.DBDriver, uiLayoutSettingKey, string(b), now); err != nil {
 			return 0, err
 		}
 	}
@@ -368,7 +367,7 @@ func (a *App) storeCatalog(ctx context.Context, signed signedCatalog) (int64, er
 	if err != nil {
 		return 0, err
 	}
-	if _, err = tx.ExecContext(ctx, systemSettingUpsertSQL(a.cfg.DBDriver), catalogCacheKey(key), string(packed), now); err != nil {
+	if _, err = upsertSystemSetting(ctx, tx, a.cfg.DBDriver, catalogCacheKey(key), string(packed), now); err != nil {
 		return 0, err
 	}
 	return cat.Sequence, tx.Commit()

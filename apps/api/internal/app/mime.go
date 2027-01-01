@@ -29,12 +29,50 @@ type MIMEMessage struct {
 	Text        string
 	HTML        string
 	MessageID   string
+	InReplyTo   string
 	Date        time.Time
 	Attachments []AttachmentInput
 }
 
+// Reserve the expected MIME output once for ordinary messages, avoiding
+// geometric buffer growth and copying already encoded attachment data. Keep the
+// hint bounded even for callers that bypass the compose endpoint limits.
+func mimeBufferHint(m MIMEMessage) int {
+	const maxHint = 64 << 20
+	size := 2048
+	add := func(encoded int) bool {
+		if encoded < 0 || encoded > maxHint {
+			return false
+		}
+		size += encoded + (encoded/76+1)*2 + 1024
+		return size <= maxHint
+	}
+	for _, body := range []string{m.Text, m.HTML} {
+		if len(body) > maxHint || !add(base64.StdEncoding.EncodedLen(len(body))) {
+			return 0
+		}
+	}
+	for i := range m.Attachments {
+		att := &m.Attachments[i]
+		if att.contentDecoded {
+			if len(att.decodedContent) > maxHint || !add(base64.StdEncoding.EncodedLen(len(att.decodedContent))) {
+				return 0
+			}
+		} else if !add(len(strings.TrimSpace(att.ContentBase64))) {
+			return 0
+		}
+	}
+	if size < 64<<10 {
+		return 0
+	}
+	return size
+}
+
 func BuildMIME(m MIMEMessage) ([]byte, error) {
 	var buf bytes.Buffer
+	if hint := mimeBufferHint(m); hint > 0 {
+		buf.Grow(hint)
+	}
 	writeHeader := func(k, v string) {
 		if strings.TrimSpace(v) == "" {
 			return
@@ -50,6 +88,10 @@ func BuildMIME(m MIMEMessage) ([]byte, error) {
 	writeHeader("Cc", strings.Join(m.CC, ", "))
 	writeHeader("Subject", mime.QEncoding.Encode("utf-8", m.Subject))
 	writeHeader("Message-ID", m.MessageID)
+	if replyID := safeReplyMessageID(m.InReplyTo); replyID != "" {
+		writeHeader("In-Reply-To", replyID)
+		writeHeader("References", replyID)
+	}
 	writeHeader("Date", m.Date.Format(time.RFC1123Z))
 	writeHeader("MIME-Version", "1.0")
 
