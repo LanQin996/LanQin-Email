@@ -14,6 +14,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { MailSenderAvatar } from "@/components/sender-avatar"
 import { Card } from "@/components/ui/card"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { uiText, useLanguage } from "@/lib/language"
@@ -161,8 +162,14 @@ function FrontSample({ id, mobile, page, registry = nativeThemes }: Sample) {
               !i && !mobile && "bg-accent"
             )}
           >
-            {SenderAvatar && (
+            {SenderAvatar ? (
               <SenderAvatar name={["Alex", "Morgan", "Kai", "Sam"][i]} unread={i < 2} />
+            ) : (
+              <MailSenderAvatar
+                name={["Alex", "Morgan", "Kai", "Sam"][i]}
+                address={`sample${i}@example.test`}
+                unread={i < 2}
+              />
             )}
             <div className="min-w-0 flex-1">
               <div className="flex justify-between">

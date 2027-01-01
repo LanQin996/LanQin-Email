@@ -13,13 +13,7 @@ import {
   WorkbenchFrontDesktop,
   WorkbenchFrontReader,
 } from "./layouts/front/front-layout"
-import {
-  MinimalDesktop,
-  MinimalReader,
-  MinimalAuth,
-  MinimalDock,
-  SenderAvatar,
-} from "./layouts/front/minimal"
+import { MinimalDesktop, MinimalReader, MinimalAuth, MinimalDock } from "./layouts/front/minimal"
 import { ClassicShell, ClassicOverview } from "./layouts/admin/classic"
 import { WorkbenchShell, WorkbenchOverview } from "./layouts/admin/workbench"
 import ink from "./ink"
@@ -61,7 +55,6 @@ const minimal = defineTheme({
     login: MinimalAuth,
     register: MinimalAuth,
     mobileDock: MinimalDock,
-    senderAvatar: SenderAvatar,
     iconNavigation: true,
   },
 })

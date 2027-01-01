@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import test from "node:test"
 import ts from "typescript"
 import { createElement as h } from "react"
@@ -15,6 +15,21 @@ const { defineTheme, createThemeRegistry } = await import(
 )
 
 const original = () => null
+test("sender avatars contain only static local path geometry", () => {
+  const base = new URL("../src/assets/senders/", import.meta.url)
+  const files = readdirSync(base).filter((file) => file.endsWith(".svg"))
+  assert.ok(files.includes("github.svg") && files.includes("google.svg"))
+  for (const file of files) {
+    assert.match(file, /^[a-z0-9-]+\.svg$/)
+    const svg = readFileSync(new URL(file, base), "utf8").trim()
+    assert.match(
+      svg,
+      /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+">(?:<path (?:fill="#[a-fA-F0-9]{3,6}" )?d="[MLHVCSQTAZmlhvcsqtaz\d.eE+, -]+"\s*\/>)+<\/svg>$/,
+      file
+    )
+  }
+})
+
 const custom = () => null
 const classic = defineTheme({
   id: "classic",

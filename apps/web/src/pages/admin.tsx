@@ -99,6 +99,7 @@ import {
   type AdminSection as Section,
 } from "@/components/admin-config"
 import { MailHtmlFrame } from "@/components/mail-html-frame"
+import { MailSenderAvatar } from "@/components/sender-avatar"
 import { MailAttachment } from "@/components/mail-attachment"
 import { useMe } from "@/hooks/use-me"
 import { useToast } from "@/hooks/use-toast"
@@ -1845,8 +1846,16 @@ function AdminMessagesSection({ mailboxes }: { mailboxes: MailboxType[] }) {
                 <div className="truncate text-muted-foreground">
                   {uiText("邮箱：{0}", [message.mailboxAddress || message.recipientAddress || "-"])}
                 </div>
-                <div className="truncate text-muted-foreground">
-                  {uiText("发件人：{0}", [adminSenderDisplayName(message)])}
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <MailSenderAvatar
+                    name={adminSenderDisplayName(message)}
+                    address={message.from}
+                    brand={message.senderBrand}
+                    size="small"
+                  />
+                  <span className="truncate">
+                    {uiText("发件人：{0}", [adminSenderDisplayName(message)])}
+                  </span>
                 </div>
                 <div className="truncate text-muted-foreground">
                   {uiText("收件人：{0}", [
@@ -1890,7 +1899,15 @@ function AdminMessagesSection({ mailboxes }: { mailboxes: MailboxType[] }) {
                     )}
                   </TableCell>
                   <TableCell className="max-w-[220px] truncate" title={adminSenderTitle(message)}>
-                    {adminSenderDisplayName(message)}
+                    <div className="flex items-center gap-2">
+                      <MailSenderAvatar
+                        name={adminSenderDisplayName(message)}
+                        address={message.from}
+                        brand={message.senderBrand}
+                        size="small"
+                      />
+                      <span className="truncate">{adminSenderDisplayName(message)}</span>
+                    </div>
                   </TableCell>
                   <TableCell className="max-w-[220px] truncate">
                     {message.recipientAddress || message.to?.join(", ") || ""}
@@ -3943,7 +3960,14 @@ function AdminMessageDialog({
                 value={message.mailboxAddress || message.recipientAddress || ""}
               />
               <MessageMeta label={uiText("所属用户")} value={message.ownerEmail || ""} />
-              <MessageMeta label={uiText("发件人")} value={adminSenderTitle(message)} />
+              <div className="flex min-w-0 items-center gap-2">
+                <MailSenderAvatar
+                  name={adminSenderDisplayName(message)}
+                  address={message.from}
+                  brand={message.senderBrand}
+                />
+                <MessageMeta label={uiText("发件人")} value={adminSenderTitle(message)} />
+              </div>
               <MessageMeta
                 label={uiText("收件人")}
                 value={message.recipientAddress || message.to?.join(", ") || ""}

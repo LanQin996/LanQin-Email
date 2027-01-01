@@ -705,6 +705,9 @@ func (a *App) handleExternalIMAPMessage(w http.ResponseWriter, r *http.Request) 
 	stored, attachments, err := a.parseMaildirMessage(raw, account.Username)
 	msg := externalRemoteMessageToMailMessage(account, remote, true)
 	if err == nil {
+		if msg.Subject == stored.Subject && msg.FromName == stored.FromName {
+			msg.SenderBrand = verifySenderBrand(r.Context(), raw, msg.From)
+		}
 		msg.BodyText = stored.BodyText
 		msg.BodyHTML = stored.BodyHTML
 		msg.Snippet = stored.Snippet
@@ -1304,6 +1307,7 @@ func (a *App) externalIMAPAccountByID(ctx context.Context, id string) (externalI
 }
 
 func (a *App) syncExternalIMAPFolder(ctx context.Context, account externalIMAPAccountRecord, client externalIMAPClient, folder externalIMAPRemoteFolder) (int, int, int, error) {
+	ctx = withBrandBudget(ctx)
 	localFolderName := externalIMAPLocalFolderName(account.ID, folder.Name)
 	localFolderID, err := a.ensureFolder(ctx, account.MailboxID, localFolderName)
 	if err != nil {
@@ -1363,6 +1367,7 @@ func (a *App) syncExternalIMAPFolder(ctx context.Context, account externalIMAPAc
 			stored.FolderID = localFolderID
 			stored.RecipientAddr = account.Username
 			stored.IsRead = item.IsRead
+			stored.senderBrand = verifySenderBrand(ctx, raw, stored.From)
 			msgID, err := a.insertExternalIMAPMessageOnce(ctx, account, folder.Name, item, stored, attachments)
 			if err != nil {
 				failed++

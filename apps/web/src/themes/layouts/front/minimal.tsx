@@ -1,7 +1,6 @@
 import { useState } from "react"
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Sidebar } from "@/components/ui/sidebar"
 import { uiText, useLanguage } from "@/lib/language"
 import type { FrontAuthSlots, FrontDesktopSlots, FrontReaderSlots } from "@lanqin/theme-sdk"
@@ -109,20 +108,5 @@ export function MinimalAuth({ brand, children, footer }: FrontAuthSlots) {
       {children}
       {footer}
     </div>
-  )
-}
-
-export function SenderAvatar({ name, unread }: { name: string; unread: boolean }) {
-  return (
-    <span className="relative shrink-0" aria-hidden data-lanqin-i18n-ignore>
-      <Avatar className="size-8">
-        <AvatarFallback className="bg-muted text-xs font-medium text-foreground">
-          {name.trim()[Symbol.iterator]().next().value?.toUpperCase() || "?"}
-        </AvatarFallback>
-      </Avatar>
-      {unread && (
-        <span className="absolute -right-0.5 top-0 size-2.5 rounded-full border-2 border-background bg-primary" />
-      )}
-    </span>
   )
 }

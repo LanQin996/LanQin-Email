@@ -201,6 +201,7 @@ import {
   SidebarProvider,
 } from "@/components/ui/sidebar"
 import { MailHtmlFrame } from "@/components/mail-html-frame"
+import { MailSenderAvatar } from "@/components/sender-avatar"
 import { AttachmentPreviewScope, MailAttachment } from "@/components/mail-attachment"
 import { useMe } from "@/hooks/use-me"
 import { useIsMobile } from "@/hooks/use-mobile"
@@ -1316,7 +1317,21 @@ export function MailPage() {
   const messagePages =
     (mailView === "external" ? externalMessages.data?.pages : messages.data?.pages) || []
   const currentMessagePage = messagePages[messagePageIndex] || messagePages[0]
-  const allMessages = currentMessagePage?.items || []
+  const summaries = currentMessagePage?.items || []
+  // A remote IMAP summary has no signed body. Only use the opened message's
+  // result for its own row, never for other mail from the same address.
+  const allMessages =
+    selected?.externalAccountId && selected.senderBrand
+      ? summaries.map((item) =>
+          item.externalAccountId === selected.externalAccountId &&
+          item.id === selected.id &&
+          item.from === selected.from &&
+          item.messageId === selected.messageId &&
+          item.subject === selected.subject
+            ? { ...item, senderBrand: selected.senderBrand }
+            : item
+        )
+      : summaries
   const messageTotalCount = currentMessagePage?.totalCount
   React.useEffect(() => {
     if (
@@ -5219,15 +5234,19 @@ function CompactMessageRow({
             className="mt-0.5 shrink-0 sm:mt-0"
           />
         )}
-        {SenderAvatar ? (
-          <LayoutBoundary layoutId={themeId} fallback={<Mail />}>
-            <SenderAvatar name={senderName} unread={!message.isRead} />
-          </LayoutBoundary>
-        ) : message.isRead ? (
-          <MailCheck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground/70 sm:mt-0" />
-        ) : (
-          <Mail className="mt-0.5 h-4 w-4 shrink-0 fill-yellow-200 text-yellow-500 sm:mt-0" />
-        )}
+        <MailSenderAvatar
+          name={senderName}
+          address={message.from}
+          brand={message.senderBrand}
+          unread={!message.isRead}
+          size="small"
+        >
+          {SenderAvatar && (
+            <LayoutBoundary layoutId={themeId} fallback={<Mail />}>
+              <SenderAvatar name={senderName} unread={!message.isRead} />
+            </LayoutBoundary>
+          )}
+        </MailSenderAvatar>
         <div className="min-w-0 flex-1 sm:contents">
           <div className="flex min-w-0 items-center justify-between gap-2 sm:block">
             <div className="min-w-0 truncate" title={senderTitle(message)}>
@@ -5645,11 +5664,12 @@ function MessageMetaPanel({
   return (
     <div className="space-y-3 rounded-xl border bg-muted/20 p-3 text-sm">
       <div className="flex min-w-0 items-start gap-3">
-        <Avatar className="size-10 shrink-0 rounded-full">
-          <AvatarFallback className="bg-primary text-sm font-semibold text-primary-foreground">
-            {accountInitial(fromName, fromAddress)}
-          </AvatarFallback>
-        </Avatar>
+        <MailSenderAvatar
+          name={fromName}
+          address={message.from}
+          brand={message.senderBrand}
+          size="large"
+        />
         <div className="min-w-0 flex-1 space-y-2">
           <MessageMetaRow label={uiText("发件人")}>
             <span className="break-words font-medium text-foreground" title={senderTitle(message)}>
@@ -5839,11 +5859,18 @@ function MessageRow({
             className="mt-0.5 shrink-0"
           />
         )}
-        {SenderAvatar && (
-          <LayoutBoundary layoutId={themeId} fallback={null}>
-            <SenderAvatar name={senderName} unread={!message.isRead} />
-          </LayoutBoundary>
-        )}
+        <MailSenderAvatar
+          name={senderName}
+          address={message.from}
+          brand={message.senderBrand}
+          unread={!message.isRead}
+        >
+          {SenderAvatar && (
+            <LayoutBoundary layoutId={themeId} fallback={null}>
+              <SenderAvatar name={senderName} unread={!message.isRead} />
+            </LayoutBoundary>
+          )}
+        </MailSenderAvatar>
         <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center justify-between gap-2">
             <div className="min-w-0 truncate text-sm" title={senderTitle(message)}>
