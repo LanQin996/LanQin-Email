@@ -17,6 +17,25 @@ func TestFaviconUploadServeAndDelete(t *testing.T) {
 	stopTestWorkers(a)
 	server := httptest.NewServer(a.Router())
 	defer server.Close()
+	checkPublicIcon := func(want []byte) {
+		t.Helper()
+		resp, err := server.Client().Get(server.URL + "/api/favicon.ico")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/x-icon" {
+			t.Fatalf("public icon: status=%d, type=%q", resp.StatusCode, resp.Header.Get("Content-Type"))
+		}
+		if got, err := io.ReadAll(resp.Body); err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("unexpected public icon: size=%d, err=%v", len(got), err)
+		}
+	}
+	if !validICO(defaultFavicon) {
+		t.Fatal("invalid embedded default favicon")
+	}
+	checkPublicIcon(defaultFavicon)
+
 	admin := &testClient{t: t, server: server}
 	if code := admin.do("POST", "/api/auth/login", map[string]string{"email": "admin@lanqin.local", "password": "ChangeMe123!"}, nil); code != http.StatusOK {
 		t.Fatalf("login code=%d", code)
@@ -52,9 +71,7 @@ func TestFaviconUploadServeAndDelete(t *testing.T) {
 	if saved, err := os.ReadFile(filepath.Join(a.cfg.DataDir, "favicon.ico")); err != nil || !bytes.Equal(saved, data) {
 		t.Fatalf("saved ICO mismatch: err=%v", err)
 	}
-	if code := admin.do("GET", "/api/favicon.ico", nil, nil); code != http.StatusOK {
-		t.Fatalf("public icon code=%d", code)
-	}
+	checkPublicIcon(data)
 
 	var invalid bytes.Buffer
 	badWriter := multipart.NewWriter(&invalid)
@@ -75,9 +92,11 @@ func TestFaviconUploadServeAndDelete(t *testing.T) {
 	if badResp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid upload code=%d", badResp.StatusCode)
 	}
+	checkPublicIcon(data)
 	if code := admin.do("DELETE", "/api/admin/settings/favicon", nil, nil); code != http.StatusOK {
 		t.Fatalf("delete code=%d", code)
 	}
+	checkPublicIcon(defaultFavicon)
 	if _, err := os.Stat(filepath.Join(a.cfg.DataDir, "favicon.ico")); !os.IsNotExist(err) {
 		t.Fatalf("favicon remains after delete: %v", err)
 	}

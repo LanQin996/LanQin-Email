@@ -1,7 +1,7 @@
 import { useTemplateLayout } from "@/lib/template-layout"
 import { FrontAuthLayout } from "@/themes/layouts/front/front-auth-layout"
 import { errorMessage } from "@/lib/ui-errors"
-import { LanguageSelector } from "@/components/language-selector"
+import { AuthBrand } from "@/components/site-brand"
 import { uiText, useLanguage as useUiLanguage } from "@/lib/language"
 import * as React from "react"
 import { Link, Navigate, useLocation, useSearchParams } from "react-router-dom"
@@ -87,16 +87,7 @@ export function LoginPage() {
     <FrontAuthLayout
       page="login"
       layoutId={layoutId}
-      brand={
-        <>
-          <div className="flex justify-end">
-            <LanguageSelector />
-          </div>
-          <h1 className="text-3xl font-semibold tracking-tight">
-            {publicSettings.data?.siteTitle || "LanQin Email"}
-          </h1>
-        </>
-      }
+      brand={<AuthBrand title={publicSettings.data?.siteTitle} />}
       footer={
         !challengeToken &&
         !linuxDoTwoFactorRequired && (

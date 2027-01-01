@@ -1,4 +1,5 @@
 import { LanguageSelector } from "@/components/language-selector"
+import { BrandMark } from "@/components/site-brand"
 import { uiText, useLanguage as useUiLanguage } from "@/lib/language"
 import * as React from "react"
 import { Navigate, Outlet, useLocation } from "react-router-dom"
@@ -9,7 +10,6 @@ import {
   Globe2,
   Inbox,
   LogOut,
-  Mail,
   Mailbox,
   Settings,
   ShieldCheck,
@@ -105,10 +105,11 @@ function AdminProtectedContent({ user }: { user: User }) {
     accountLabel: `${uiText("个人中心")}：${user.displayName}`,
     brand: (
       <>
-        <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-          <Mail className="size-4" aria-hidden />
-        </div>
-        <div className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+        <BrandMark />
+        <div
+          className="grid min-w-0 flex-1 text-left text-sm leading-tight"
+          data-lanqin-i18n-ignore
+        >
           <span className="truncate font-semibold">{siteTitle}</span>
         </div>
       </>

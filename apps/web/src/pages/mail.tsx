@@ -13,6 +13,7 @@ import {
 } from "@/lib/language"
 import { errorMessage } from "@/lib/ui-errors"
 import { LanguageSelector } from "@/components/language-selector"
+import { BrandMark } from "@/components/site-brand"
 
 import * as React from "react"
 import {
@@ -2449,7 +2450,8 @@ export function MailPage() {
   const desktopMessageReader = showDesktopReader ? (
     <section className="h-full min-h-0">
       {!selectedId && (
-        <div className="grid h-full place-items-center text-muted-foreground">
+        <div className="flex h-full flex-col items-center justify-center gap-4 text-muted-foreground">
+          <BrandMark className="size-14" />
           {uiText("选择一封邮件阅读")}
         </div>
       )}
@@ -3271,9 +3273,7 @@ function NoMailboxState({ onOpenSettings }: { onOpenSettings: () => void }) {
   return (
     <div className="grid min-h-0 flex-1 place-items-center p-6">
       <div className="w-full max-w-md rounded-lg border border-dashed p-8 text-center">
-        <div className="mx-auto mb-4 grid size-12 place-items-center rounded-full bg-muted">
-          <Mail className="h-5 w-5 text-muted-foreground" />
-        </div>
+        <BrandMark className="mx-auto mb-4 size-12" />
         <div className="text-lg font-semibold">{uiText("还没有可用邮箱")}</div>
         <div className="mt-2 text-sm text-muted-foreground">
           {uiText("请在个人中心申请邮箱，或联系管理员为当前账号分配邮箱。")}

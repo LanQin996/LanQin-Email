@@ -4,7 +4,6 @@ import {
   Archive,
   FileText,
   Inbox,
-  Mail,
   PanelLeft,
   PencilLine,
   RefreshCcw,
@@ -12,6 +11,7 @@ import {
   SlidersHorizontal,
   Star,
 } from "lucide-react"
+import { BrandMark } from "@/components/site-brand"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -34,7 +34,7 @@ type Sample = {
 const address = "demo@example.test"
 const brand = (
   <strong className="flex items-center gap-2">
-    <Mail />
+    <BrandMark />
     LanQin Email
   </strong>
 )

@@ -1,14 +1,20 @@
 package app
 
 import (
+	"bytes"
+	_ "embed"
 	"errors"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 )
 
 const maxFaviconSize = 256 * 1024
+
+//go:embed default-favicon.ico
+var defaultFavicon []byte
 
 func (a *App) faviconPath() string {
 	return filepath.Join(a.cfg.DataDir, "favicon.ico")
@@ -16,6 +22,10 @@ func (a *App) faviconPath() string {
 
 func (a *App) handleGetFavicon(w http.ResponseWriter, r *http.Request) {
 	file, err := os.Open(a.faviconPath())
+	if errors.Is(err, os.ErrNotExist) {
+		serveFavicon(w, r, time.Time{}, bytes.NewReader(defaultFavicon))
+		return
+	}
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -26,9 +36,13 @@ func (a *App) handleGetFavicon(w http.ResponseWriter, r *http.Request) {
 		respondError(w, http.StatusInternalServerError, "failed to read favicon")
 		return
 	}
+	serveFavicon(w, r, info.ModTime(), file)
+}
+
+func serveFavicon(w http.ResponseWriter, r *http.Request, modified time.Time, icon io.ReadSeeker) {
 	w.Header().Set("Content-Type", "image/x-icon")
 	w.Header().Set("Cache-Control", "no-cache, must-revalidate")
-	http.ServeContent(w, r, "favicon.ico", info.ModTime(), file)
+	http.ServeContent(w, r, "favicon.ico", modified, icon)
 }
 
 func (a *App) handleUploadFavicon(w http.ResponseWriter, r *http.Request) {

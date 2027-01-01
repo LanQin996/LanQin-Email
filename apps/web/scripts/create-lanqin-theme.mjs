@@ -22,6 +22,8 @@ const files = [
   "SHADCN_RULES.md",
   "scripts/check-shadcn.mjs",
   "src/index.css",
+  "src/assets/lanqin.svg",
+  "src/components/site-brand.tsx",
   "src/vite-env.d.ts",
   "src/themes/classic/styles.css",
   "src/themes/ink/index.tsx",
