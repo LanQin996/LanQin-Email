@@ -18,6 +18,8 @@ LanQin Email 是一套可自托管的邮箱系统。前端使用 React 和 TypeS
 
 交流群组：[Telegram 群组](https://t.me/+EhII7MSyi3QwNDQ5)
 
+**仓库迁移**：项目现由 [LanQinTech/LanQin-Email](https://github.com/LanQinTech/LanQin-Email) 维护，旧 GitHub 链接会自动跳转。使用旧 HTTPS 地址的本地仓库可执行 `git remote set-url origin https://github.com/LanQinTech/LanQin-Email.git`。已部署的 Docker 实例无需改镜像名或覆盖 `.env`，升级前请[核对镜像标签](./deploy/README.md#ghcr-镜像权限)。
+
 ## 功能特性
 
 - **Webmail 客户端**：多邮箱切换、文件夹、邮件读写、草稿、定时发送、附件、搜索、标签、星标、移动/删除、已读/未读。
@@ -368,11 +370,11 @@ LanQin Email 采用 [GNU 通用公共许可证第 3 版（仅限此版本）](./
 
 ## Star 趋势
 
-<a href="https://www.star-history.com/?repos=LanQin996%2FLanQin-Email&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=LanQinTech%2FLanQin-Email&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=LanQinTech/LanQin-Email&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=LanQinTech/LanQin-Email&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=LanQinTech/LanQin-Email&type=date&legend=top-left" />
  </picture>
 </a>
 

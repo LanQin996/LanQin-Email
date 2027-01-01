@@ -22,7 +22,8 @@ import (
 )
 
 const (
-	communityRepo   = marketRepository + "-Themes"
+	// The signed catalog is published separately and did not move with the app.
+	communityRepo   = "LanQin996/LanQin-Email-Themes"
 	communityPrefix = "catalog:"
 	catalogSetting  = "appearance.theme-catalog."
 	maxCatalogSize  = 1 << 20
@@ -129,7 +130,9 @@ func (entry catalogEntry) valid() bool {
 	if entry.Source == "official" {
 		// The remote index cannot mint an official package or a new trust root.
 		pkg, ok := marketPackageByID(entry.ID)
-		if !ok || !entry.matches(pkg.info) || entry.Repo != marketRepository || entry.AssetID != 0 || entry.Tag != "v1.6.0" {
+		// Pre-transfer signed indexes pin the original v1.6.0 repository name.
+		pinnedRepo := entry.Repo == marketRepository || entry.Repo == legacyMarketRepository
+		if !ok || !entry.matches(pkg.info) || !pinnedRepo || entry.AssetID != 0 || entry.Tag != "v1.6.0" {
 			return false
 		}
 		pub, err := marketFiles.ReadFile("market/" + pkg.info.ThemeID + "-" + pkg.info.Version + ".pub")

@@ -18,6 +18,8 @@ LanQin Email is self-hosted webmail with a React and TypeScript client, a Go API
 
 Community: [Telegram group](https://t.me/+EhII7MSyi3QwNDQ5)
 
+**Repository move:** The project now lives at [LanQinTech/LanQin-Email](https://github.com/LanQinTech/LanQin-Email). Old GitHub links redirect. If your clone uses the former HTTPS URL, run `git remote set-url origin https://github.com/LanQinTech/LanQin-Email.git`. Existing Docker installs can keep their image names and `.env`; [check the image tags](./deploy/README.md#ghcr-镜像权限) before upgrading.
+
 ## Features
 
 - **Webmail client**: multiple mailbox switching, folders, reading and composing messages, drafts, scheduled sending, attachments, search, labels, stars, move/delete, read/unread status.
@@ -359,11 +361,11 @@ Third-party components retain their respective licenses and copyright notices.
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=LanQin996%2FLanQin-Email&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=LanQinTech%2FLanQin-Email&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=LanQin996/LanQin-Email&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=LanQinTech/LanQin-Email&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=LanQinTech/LanQin-Email&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=LanQinTech/LanQin-Email&type=date&legend=top-left" />
  </picture>
 </a>
 

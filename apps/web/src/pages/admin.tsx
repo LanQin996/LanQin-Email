@@ -119,7 +119,8 @@ type PendingConfirm = {
   confirmText: string
   onConfirm: () => void
 }
-const projectRepositoryUrl = "https://github.com/LanQin996/LanQin-Email"
+const projectRepository = "LanQinTech/LanQin-Email"
+const projectRepositoryUrl = `https://github.com/${projectRepository}`
 const projectTelegramUrl = "https://t.me/+EhII7MSyi3QwNDQ5"
 const projectTag = import.meta.env.VITE_APP_VERSION || ""
 const projectReleaseUrl =
@@ -3607,7 +3608,7 @@ function AboutProjectCard() {
   const latestRelease = useQuery({
     queryKey: ["github", "latest-release"],
     queryFn: async () => {
-      const res = await fetch("https://api.github.com/repos/LanQin996/LanQin-Email/releases/latest")
+      const res = await fetch(`https://api.github.com/repos/${projectRepository}/releases/latest`)
       if (!res.ok) throw new Error("rate limited or unavailable")
       return res.json() as Promise<{ tag_name: string; html_url: string }>
     },

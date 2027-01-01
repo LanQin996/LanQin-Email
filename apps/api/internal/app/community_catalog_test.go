@@ -440,6 +440,11 @@ func TestReactThemeCommunityOfficialPins(t *testing.T) {
 		if err := verify(pin); err != nil {
 			t.Fatalf("valid official entry %s: %v", info.ThemeID, err)
 		}
+		legacy := pin
+		legacy.Repo = "LanQin996/LanQin-Email"
+		if err := verify(legacy); err != nil {
+			t.Fatalf("pre-transfer official entry %s: %v", info.ThemeID, err)
+		}
 		for field, change := range map[string]func(*catalogEntry){
 			"id":      func(e *catalogEntry) { e.ID = "zip-" + strings.Repeat("0", 40) },
 			"version": func(e *catalogEntry) { e.Version = "9.9.9" },

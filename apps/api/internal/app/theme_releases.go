@@ -126,10 +126,11 @@ func (a *App) githubTheme(w http.ResponseWriter, r *http.Request, client *http.C
 		return
 	}
 	items := []themeReleaseAsset{}
+	official := strings.EqualFold(input.Repo, marketRepository) || strings.EqualFold(input.Repo, legacyMarketRepository)
 	for _, asset := range release.Assets {
 		// The SDK is source, and official packages have a separate pinned catalog.
 		if strings.HasPrefix(strings.ToLower(asset.Name), "lanqin-react-theme-starter-") ||
-			(strings.EqualFold(input.Repo, marketRepository) && strings.HasPrefix(asset.Name, marketAssetPrefix)) {
+			(official && strings.HasPrefix(asset.Name, marketAssetPrefix)) {
 			continue
 		}
 		if asset.ID <= 0 || asset.Size <= 0 || asset.Size > maxThemeZip || !strings.HasSuffix(strings.ToLower(asset.Name), ".zip") {

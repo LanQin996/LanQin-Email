@@ -74,7 +74,7 @@ FROM alpine:3.23
 
 LABEL maintainer="LanQin Email Team" \
       description="LanQin Email - Self-hosted Webmail with SMTP/IMAP" \
-      org.opencontainers.image.source="https://github.com/LanQin996/LanQin-Email"
+      org.opencontainers.image.source="https://github.com/LanQinTech/LanQin-Email"
 
 # 安装运行时依赖
 RUN apk add --no-cache \

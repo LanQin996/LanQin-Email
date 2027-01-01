@@ -132,7 +132,7 @@ Google Drive 地点授权区新增共享 OAuth 客户端配置弹窗。环境变
 
 ## 原 Issue 与 M0–M4 完成核对
 
-依据原 [计划草案](https://github.com/LanQin996/LanQin-Email/issues/34#issuecomment-6490101468)、[多地点补充要求](https://github.com/LanQin996/LanQin-Email/issues/34#issuecomment-6490875106) 及后续确认的不停服备份要求，不能只按已通过的 SQLite 样例缩小交付范围：
+依据原 [计划草案](https://github.com/LanQinTech/LanQin-Email/issues/34#issuecomment-6490101468)、[多地点补充要求](https://github.com/LanQinTech/LanQin-Email/issues/34#issuecomment-6490875106) 及后续确认的不停服备份要求，不能只按已通过的 SQLite 样例缩小交付范围：
 
 | 要求 | 代码/实际证据 | 尚缺内容或验收 |
 | --- | --- | --- |

@@ -12,7 +12,7 @@
 ### 1. 克隆项目
 
 ```bash
-git clone https://github.com/LanQin996/LanQin-Email.git
+git clone https://github.com/LanQinTech/LanQin-Email.git
 cd LanQin-Email
 ```
 

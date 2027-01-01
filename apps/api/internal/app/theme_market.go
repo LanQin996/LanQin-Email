@@ -20,8 +20,9 @@ import (
 )
 
 const (
-	marketRepository  = "LanQin996/LanQin-Email"
-	marketAssetPrefix = "LanQin-Market-"
+	marketRepository       = "LanQinTech/LanQin-Email"
+	legacyMarketRepository = "LanQin996/LanQin-Email"
+	marketAssetPrefix      = "LanQin-Market-"
 )
 
 // The compiled API is the trust boundary. Never grant these per-package

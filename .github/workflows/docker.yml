@@ -97,6 +97,10 @@ jobs:
         shell: bash
         run: |
           tag="${GITHUB_REF_NAME}"
+          if [[ ! "$tag" =~ ^v[.-]?[0-9][a-zA-Z0-9._-]{0,125}$ ]]; then
+            echo "::error::Expected a Docker-compatible version tag"
+            exit 1
+          fi
           version="${tag#v}"
           version="${version#.}"
           version="${version#-}"
@@ -160,6 +164,9 @@ jobs:
     name: Build and publish ${{ matrix.name }}
     runs-on: ubuntu-latest
     needs: release
+    permissions:
+      contents: read
+      packages: write
     strategy:
       fail-fast: false
       matrix:
@@ -215,22 +222,21 @@ jobs:
         run: |
           image="${REGISTRY}/${GITHUB_REPOSITORY}${{ matrix.suffix }}"
           echo "name=${image,,}" >> "$GITHUB_OUTPUT"
-          echo "tag=${{ needs.release.outputs.tag }}" >> "$GITHUB_OUTPUT"
-          echo "version=${{ needs.release.outputs.version }}" >> "$GITHUB_OUTPUT"
 
       - name: Docker metadata
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ steps.image.outputs.name }}
+          flavor: latest=false
           tags: |
-            type=raw,value=${{ steps.image.outputs.tag }}
-            type=raw,value=${{ steps.image.outputs.version }}
-            type=raw,value=latest
+            type=raw,value=${{ needs.release.outputs.tag }}
+            type=raw,value=${{ needs.release.outputs.version }}
+            type=raw,value=latest,enable=${{ github.repository_id != '1269382738' }}
             type=sha,prefix=sha-
           labels: |
             org.opencontainers.image.title=LanQin Email ${{ matrix.name }}
-            org.opencontainers.image.version=${{ steps.image.outputs.tag }}
+            org.opencontainers.image.version=${{ needs.release.outputs.tag }}
 
       - name: Build and push
         uses: docker/build-push-action@v6
@@ -251,7 +257,8 @@ jobs:
 
   github-release:
     name: Create GitHub release
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    concurrency: publish-release-${{ github.repository_id }}
     needs:
       - release
       - docker
@@ -268,6 +275,16 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         shell: bash
         run: bash .github/scripts/generate-release-notes.sh release-notes.md
+
+      # Only the transferred repository owns the compatibility contract.
+      - name: Verify public images and publish both GHCR namespaces
+        if: github.repository_id == '1269382738'
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          LEGACY_GHCR_TOKEN: ${{ secrets.LEGACY_GHCR_TOKEN }}
+          RELEASE_VERSION: ${{ needs.release.outputs.version }}
+        run: bash .github/scripts/sync-ghcr.sh
 
       - name: Promote verified GitHub release
         env:

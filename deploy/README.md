@@ -54,6 +54,10 @@ docker compose down
 
 ## GHCR 镜像权限
 
+主仓库已迁至 [LanQinTech/LanQin-Email](https://github.com/LanQinTech/LanQin-Email)。GitHub 的仓库跳转不适用于 GHCR。现有 Compose 和 `.env.example` 继续使用下面的兼容地址，**不要覆盖已有的 `.env`**。
+
+新版本以 GitHub 正式 Release 为准。旧版本不保证在 `ghcr.io/lanqintech/` 下有副本。如要改用组织镜像，先用 `docker buildx imagetools inspect` 检查两个命名空间下同名、同版本标签的顶层 Digest 是否一致。分体部署应同时核对全部组件，固定同一版本，不要混用不同版本的 `latest`。拉取失败或摘要不符时，保留原版本和运行中的容器，等发布完成再升级。
+
 默认镜像：
 
 ```text
@@ -71,7 +75,7 @@ ghcr.io/lanqin996/lanqin-email-rspamd:latest
 unauthorized
 ```
 
-说明 GHCR Package 还是私有，二选一：
+先核对包名、版本和可见性。若是私有包，二选一：
 
 1. 到 GitHub Packages 把镜像改成 Public。
 2. 在服务器登录 GHCR：

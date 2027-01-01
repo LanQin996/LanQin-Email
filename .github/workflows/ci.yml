@@ -116,6 +116,11 @@ jobs:
           deploy/all-in-one/entrypoint.sh
           deploy/postgres/init-app-user.sh
           .github/scripts/generate-release-notes.sh
+          .github/scripts/sync-ghcr.sh
+          .github/scripts/test-sync-ghcr.sh
+
+      - name: Check GHCR compatibility without publishing
+        run: bash .github/scripts/test-sync-ghcr.sh
 
       - name: Check release notes generator syntax
         run: bash -n .github/scripts/generate-release-notes.sh
