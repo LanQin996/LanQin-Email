@@ -456,8 +456,13 @@ function SenderBrandBackfill({ userId, revision }: { userId: string; revision: s
     queryFn: api.senderBrandBackfill,
     retry: false,
     gcTime: 0,
-    refetchInterval: (query) =>
-      ["idle", "queued", "running"].includes(query.state.data?.state ?? "idle") ? 5000 : false,
+    refetchInterval: ({ state: { data, dataUpdateCount } }) => {
+      // A new revision can still report the previous sweep until the worker picks it up.
+      if (dataUpdateCount <= 1 || ["idle", "queued", "running"].includes(data?.state ?? "idle")) {
+        return 5000
+      }
+      return 30000
+    },
     refetchIntervalInBackground: false,
   })
   const action = useMutation({

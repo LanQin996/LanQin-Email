@@ -24,11 +24,7 @@ import { BrandMark } from "@/components/site-brand"
 
 import * as React from "react"
 import { useMailSearch } from "@/hooks/use-mail-search"
-import {
-  patchLocalReadCaches,
-  queueLocalReadWrite,
-  settleLocalReadSnapshots,
-} from "@/lib/mail-read-cache"
+import { createLocalReadWriter } from "@/lib/mail-read-cache"
 import {
   type InfiniteData,
   useInfiniteQuery,
@@ -795,19 +791,26 @@ export function MailPage() {
     },
     onError: (error) => toast({ title: "操作失败", description: errorMessage(error) }),
   })
-  const readWrites = React.useRef(new Map<string, Promise<{ ok: boolean }>>())
-  const readRevisions = React.useRef(new Map<string, symbol>())
-  const readSession = React.useRef(user?.id)
+  const readSession = React.useMemo(
+    () => ({ userId: user?.id, write: createLocalReadWriter(qc, api.markRead) }),
+    [qc, user?.id]
+  )
+  const currentReadSession = React.useRef<typeof readSession>()
   React.useLayoutEffect(() => {
-    readSession.current = user?.id
+    currentReadSession.current = readSession
     return () => {
-      readSession.current = undefined
+      currentReadSession.current = undefined
     }
-  }, [user?.id])
+  }, [readSession])
+  function canWriteReadFlags() {
+    return !!readSession.userId && currentReadSession.current === readSession
+  }
   const markRead = useMutation({
     mutationFn: ({
       id,
       read,
+      mailboxId,
+      previousRead,
       userId,
     }: {
       id: string
@@ -815,65 +818,52 @@ export function MailPage() {
       mailboxId: string
       previousRead: boolean
       userId: string | undefined
-    }) => {
-      return queueLocalReadWrite(readWrites.current, id, () => {
-        if (!userId || readSession.current !== userId) {
-          return Promise.reject(new DOMException("Read update cancelled", "AbortError"))
-        }
-        return api.markRead(id, read)
-      })
-    },
-    onMutate: ({ id, read, mailboxId, userId }) => {
-      const revision = Symbol()
-      if (!userId || readSession.current !== userId) return revision
-      readRevisions.current.set(id, revision)
-      patchLocalReadCaches(qc, mailboxId, id, read)
-      return revision
-    },
-    onSuccess: async (_, { id, read, mailboxId, userId }, revision) => {
-      await settleLocalReadSnapshots(qc, mailboxId, id)
-      if (readSession.current !== userId || readRevisions.current.get(id) !== revision) return
-      patchLocalReadCaches(qc, mailboxId, id, read)
-      readRevisions.current.delete(id)
-      // Only counters need reconciliation, not the unchanged list pages and
-      // complete message body. Scope requests to the originating mailbox.
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ["folders", mailboxId] }),
-        // The mail reader only uses the starred tally, which is unaffected.
-        // Mark other stats stale so Profile fetches fresh data on entry.
-        qc.invalidateQueries({ queryKey: ["mail-stats", mailboxId], refetchType: "none" }),
-      ])
-    },
-    onError: async (error, { id, mailboxId, previousRead, userId }, revision) => {
-      if (readSession.current !== userId) return
-      toast({ title: "操作失败", description: errorMessage(error) })
-      if (readRevisions.current.get(id) === revision) {
-        readRevisions.current.delete(id)
-        patchLocalReadCaches(qc, mailboxId, id, previousRead)
-        await Promise.all([
-          qc.invalidateQueries({ queryKey: ["messages", mailboxId] }),
-          qc.invalidateQueries({ queryKey: ["message", id] }),
-          qc.invalidateQueries({ queryKey: ["message-thread"] }),
-          qc.invalidateQueries({ queryKey: ["folders", mailboxId] }),
-          qc.invalidateQueries({ queryKey: ["mail-stats", mailboxId] }),
-        ])
-      }
+    }) =>
+      readSession.write(
+        mailboxId,
+        [{ id, isRead: previousRead }],
+        read,
+        () => userId === readSession.userId && canWriteReadFlags()
+      ),
+    onError: (error, { userId }) => {
+      if (userId === readSession.userId && canWriteReadFlags())
+        toast({ title: "操作失败", description: errorMessage(error) })
     },
   })
+  function refreshExternalReadFlags(accountId: string) {
+    return Promise.all([
+      qc.invalidateQueries({ queryKey: ["external-messages", accountId] }),
+      qc.invalidateQueries({ queryKey: ["mail-external-folders", accountId] }),
+      qc.invalidateQueries({
+        queryKey: ["message"],
+        predicate: ({ queryKey }) => queryKey[2] === "external" && queryKey[3] === accountId,
+      }),
+    ])
+  }
   const markExternalRead = useMutation({
-    mutationFn: ({ id, remoteId, read }: { id: string; remoteId: string; read: boolean }) =>
-      externalMessagesStoredLocally
-        ? api.markRead(remoteId, read)
-        : api.markExternalRead(id, remoteId, read),
-    onMutate: ({ remoteId, read }) => updateCachedMessage(remoteId, { isRead: read }),
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["external-messages"] })
-      await qc.invalidateQueries({ queryKey: ["message"] })
-      await qc.invalidateQueries({ queryKey: ["mail-external-folders"] })
-      await qc.invalidateQueries({ queryKey: ["folders"] })
-      await qc.invalidateQueries({ queryKey: ["mail-stats"] })
+    mutationFn: async ({ id, remoteId, read }: { id: string; remoteId: string; read: boolean }) => {
+      if (!canWriteReadFlags()) return
+      if (!externalMessagesStoredLocally) return api.markExternalRead(id, remoteId, read)
+      await readSession.write(
+        selectedExternalAccount?.mailboxId || activeMailboxId,
+        [{ id: remoteId, isRead: !read }],
+        read,
+        canWriteReadFlags
+      )
     },
-    onError: (error) => toast({ title: "操作失败", description: errorMessage(error) }),
+    onMutate: ({ remoteId, read }) => {
+      if (canWriteReadFlags()) updateCachedMessage(remoteId, { isRead: read })
+      return readSession
+    },
+    onSettled: async (remoteResult, error, { id }, session) => {
+      if (session !== readSession || !canWriteReadFlags()) return
+      if (error) toast({ title: "操作失败", description: errorMessage(error) })
+      await Promise.all([
+        refreshExternalReadFlags(id),
+        remoteResult && qc.invalidateQueries({ queryKey: ["folders"] }),
+        remoteResult && qc.invalidateQueries({ queryKey: ["mail-stats"] }),
+      ])
+    },
   })
   const addLabel = useMutation({
     mutationFn: ({ id, label }: { id: string; label: MailLabel }) =>
@@ -1171,22 +1161,40 @@ export function MailPage() {
       }),
     onSettled: () => setSendQueuePendingId(""),
   })
+  async function writeReadBatch(items: MailMessage[], read: boolean) {
+    if (!canOrganizeSelectedMailbox || !canWriteReadFlags()) return false
+    const external = mailView === "external" ? selectedExternalAccount : undefined
+    if (mailView === "external" && !externalMessagesStoredLocally) return false
+    const mailboxId = external?.mailboxId || activeMailboxId
+    try {
+      await readSession.write(mailboxId, items, read, canWriteReadFlags)
+    } finally {
+      if (canWriteReadFlags()) {
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ["labels", mailboxId] }),
+          external && refreshExternalReadFlags(external.id),
+        ])
+      }
+    }
+    return canWriteReadFlags()
+  }
+  type MarkAllReadRequest = { items: MailMessage[]; session: typeof readSession }
   const markAllRead = useMutation({
-    mutationFn: async (items: MailMessage[]) => {
+    mutationFn: async ({ items, session }: MarkAllReadRequest) => {
+      if (session !== readSession) return
       const unread = items.filter((message) => !message.isRead)
-      await runWithConcurrency(unread, 4, (message) => api.markRead(message.id, true))
-      return unread.length
+      if (await writeReadBatch(unread, true)) return unread.length
     },
-    onSuccess: async (count) => {
-      await qc.invalidateQueries({ queryKey: ["messages"] })
-      await qc.invalidateQueries({ queryKey: ["folders"] })
-      await qc.invalidateQueries({ queryKey: ["mail-stats"] })
-      await qc.invalidateQueries({ queryKey: ["labels"] })
+    onSuccess: (count, { session }) => {
+      if (count === undefined || session !== readSession || !canWriteReadFlags()) return
       toast({
         title: count > 0 ? uiMessage("已标记 {0} 封邮件为已读", [count]) : "当前没有未读邮件",
       })
     },
-    onError: (error) => toast({ title: "操作失败", description: errorMessage(error) }),
+    onError: (error, { session }) => {
+      if (session === readSession && canWriteReadFlags())
+        toast({ title: "操作失败", description: errorMessage(error) })
+    },
   })
 
   React.useEffect(() => {
@@ -1655,11 +1663,13 @@ export function MailPage() {
     await runConfirmedBulkAction(action, ids)
   }
   async function runConfirmedBulkAction(action: BulkAction, ids: string[]) {
+    const updatingRead = action === "read" || action === "unread"
     setBulkPending(true)
     try {
-      if (action === "read" || action === "unread") {
-        const read = action === "read"
-        await runWithConcurrency(ids, 4, (id) => api.markRead(id, read))
+      if (updatingRead) {
+        const selectedIds = new Set(ids)
+        const items = allMessages.filter((item) => selectedIds.has(item.id))
+        if (!(await writeReadBatch(items, action === "read"))) return
       } else if (action === "star" || action === "unstar") {
         const starred = action === "star"
         await runWithConcurrency(ids, 4, (id) => api.star(id, starred))
@@ -1672,9 +1682,10 @@ export function MailPage() {
       if (selectedId && ids.includes(selectedId)) setSelectedId(null)
       setCompactSelectedIds([])
       setPendingConfirm(null)
-      await refreshMailData()
+      if (!updatingRead) await refreshMailData()
       toast({ title: uiMessage("已处理 {0} 封邮件", [ids.length]) })
     } catch (error) {
+      if (updatingRead && !canWriteReadFlags()) return
       toast({
         title: "批量操作失败",
         description: errorMessage(error),
@@ -2958,7 +2969,7 @@ export function MailPage() {
                 variant="outline"
                 size="sm"
                 disabled={!activeMailboxId || markAllRead.isPending || unreadCount === 0}
-                onClick={() => markAllRead.mutate(allMessages)}
+                onClick={() => markAllRead.mutate({ items: allMessages, session: readSession })}
               >
                 <MailCheck className="h-4 w-4" />
                 {uiText("全部已读")}
