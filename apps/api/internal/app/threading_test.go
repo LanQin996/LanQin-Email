@@ -11,6 +11,12 @@ import (
 	"time"
 )
 
+func TestDirectShareQueryMatchesThreadVisibility(t *testing.T) {
+	if !strings.HasSuffix(readMessageCustom, " AND "+sqlSharePredicate("m")) {
+		t.Fatal("individual and thread shared message visibility predicates differ")
+	}
+}
+
 func TestMigrateMessageThreadsWithUnregisteredMail(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {

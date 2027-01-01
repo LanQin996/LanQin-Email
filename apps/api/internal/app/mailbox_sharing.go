@@ -557,12 +557,15 @@ func sqlSharePredicate(alias string) string {
 		OR (?=1 AND ` + alias + `.is_starred=1))`
 }
 
+const readMessageCustom = `SELECT COUNT(1) FROM messages m WHERE m.id=? AND m.mailbox_id=? AND (EXISTS (SELECT 1 FROM mailbox_share_folders msf WHERE msf.share_id=? AND msf.folder_id=m.folder_id)
+		OR EXISTS (SELECT 1 FROM message_labels ml JOIN mailbox_share_labels msl ON msl.label_id=ml.label_id WHERE ml.message_id=m.id AND msl.share_id=?)
+		OR (?=1 AND m.is_starred=1))`
+
 func (a *App) mailboxShareCanReadMessage(ctx context.Context, access *mailboxReadAccess, messageID string) bool {
 	if access == nil {
 		return false
 	}
 	const readMessageBase = `SELECT COUNT(1) FROM messages m WHERE m.id=? AND m.mailbox_id=?`
-	const readMessageCustom = readMessageBase + ` AND ` + sharePredicateForMessage
 	var row *sql.Row
 	if access.Owner || access.Scope == "all" {
 		row = a.db.QueryRowContext(ctx, readMessageBase, messageID, access.Mailbox.ID)
