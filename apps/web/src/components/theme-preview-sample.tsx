@@ -14,7 +14,7 @@ import {
 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { MailSenderAvatar } from "@/components/sender-avatar"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Card } from "@/components/ui/card"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { uiText, useLanguage } from "@/lib/language"
@@ -75,6 +75,20 @@ function Fields() {
   )
 }
 
+// This preview is also shipped in the standalone studio, without the mail API.
+function SampleAvatar({ name, unread }: { name: string; unread: boolean }) {
+  return (
+    <span className="relative shrink-0" aria-hidden data-lanqin-i18n-ignore>
+      <Avatar className="size-8">
+        <AvatarFallback className="text-sm font-semibold">{name[0]}</AvatarFallback>
+      </Avatar>
+      {unread && (
+        <span className="absolute -right-0.5 top-0 size-2.5 rounded-full border-2 border-background bg-primary" />
+      )}
+    </span>
+  )
+}
+
 function FrontSample({ id, mobile, page, registry = nativeThemes }: Sample) {
   const ref = React.useRef<ImperativePanelHandle>(null)
   const template = registry.front(id)
@@ -83,7 +97,7 @@ function FrontSample({ id, mobile, page, registry = nativeThemes }: Sample) {
     reader: Reader,
     mobileDock: MobileDock,
     iconNavigation,
-    senderAvatar: SenderAvatar,
+    senderAvatar: SenderAvatar = SampleAvatar,
     messageItem: Item,
     messageDetail: Detail,
   } = template
@@ -162,15 +176,7 @@ function FrontSample({ id, mobile, page, registry = nativeThemes }: Sample) {
               !i && !mobile && "bg-accent"
             )}
           >
-            {SenderAvatar ? (
-              <SenderAvatar name={["Alex", "Morgan", "Kai", "Sam"][i]} unread={i < 2} />
-            ) : (
-              <MailSenderAvatar
-                name={["Alex", "Morgan", "Kai", "Sam"][i]}
-                address={`sample${i}@example.test`}
-                unread={i < 2}
-              />
-            )}
+            <SenderAvatar name={["Alex", "Morgan", "Kai", "Sam"][i]} unread={i < 2} />
             <div className="min-w-0 flex-1">
               <div className="flex justify-between">
                 <strong>{["Alex", "Morgan", "Kai", "Sam"][i]}</strong>
